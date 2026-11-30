@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-rc.4.9 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.9, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Adaptador bloqueante** (RS-3, README del stack): `spawn_blocking` dentro del
+  `BoxFuture`. Un pánico del trabajo se vuelve a lanzar (RS-2); la cancelación
+  es un `Fault` con mensaje fijo. La batería corre con `run:` sobre un runtime
+  de tokio real. Receta con Argon2 y ejemplo compilado en
+  `contexts/communities/infrastructure/tests/blocking_adapter.rs` (kumenity P3,
+  RS-3.2).
+
 ## 1.0.0-rc.4.8 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.8, `craft-web` 1.0.0-rc.1 (sin cambios).

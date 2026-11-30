@@ -27,18 +27,27 @@ fn on_tokio<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
+/// La forma de la receta "Adaptador bloqueante" del README, como helper.
+///
 /// `spawn_blocking` devuelve `Err(JoinError)` si la tarea entra en pánico o se
-/// cancela: una falla técnica, árbol B.
+/// cancela. Un pánico es un invariante roto (RS-2): se vuelve a lanzar, como si
+/// el trabajo hubiera corrido en línea, y lo atrapa la última red del borde.
+/// La cancelación (el runtime se apaga) es una falla técnica: `Fault`, con un
+/// mensaje fijo, sin el texto del `JoinError` (puede traer datos del trabajo).
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, Fault> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| Fault::new(format!("tarea bloqueante: {error}")))
+    match tokio::task::spawn_blocking(work).await {
+        Ok(value) => Ok(value),
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => Err(Fault::new("tarea bloqueante cancelada")),
+    }
 }
 
 /// Doble de `CommunityRepository` que hace su trabajo en el pool bloqueante (el
-/// nombre lo fija TDD-2: `{Prefijo}{Concepto}Adapter`).
+/// nombre lo fija TDD-2: `{Prefijo}{Concepto}Adapter`). Es el ejemplo de un
+/// adaptador bloqueante, no un doble para los tests del núcleo: esos viven en
+/// `application::testing`.
 #[derive(Default)]
 struct FakeCommunityAdapter {
     inner: Arc<InMemoryCommunityAdapter>,
@@ -94,6 +103,21 @@ fn a_blocking_adapter_needs_a_runtime() {
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         block_on(adapter.find_by_slug(&slug))
     }));
+    let payload = outcome.expect_err("sin runtime, spawn_blocking entra en pánico");
+    let message = payload
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| payload.downcast_ref::<&str>().copied())
+        .unwrap_or_default();
+    assert!(message.contains("runtime"), "{message}");
+}
+
+#[test]
+fn a_panic_in_the_blocking_work_is_not_a_fault() {
+    // Un invariante roto sigue siendo un pánico (RS-2), no un `Fault`.
+    let outcome = std::panic::catch_unwind(|| {
+        on_tokio(blocking(|| -> u8 { panic!("invariante: roto en el pool") }))
+    });
     assert!(outcome.is_err());
 }
 
