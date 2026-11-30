@@ -321,8 +321,8 @@ fn err_1_application_errors_do_not_implement_std_error() {
     );
 }
 
-/// Enums de application y del kernel: los contratos, sus hojas cerradas
-/// (`Field`) y `Failure`.
+/// Enums de application y del kernel: los contratos, los enums de campos y
+/// recursos de cada caso de uso y `Failure`.
 fn contract_enums(all: &[common::Crate]) -> std::collections::BTreeSet<String> {
     #[derive(Default)]
     struct Enums(std::collections::BTreeSet<String>);

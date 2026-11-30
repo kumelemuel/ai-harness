@@ -4,10 +4,11 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
 use communities_application::commands::create_community::{
-    CreateCommunityCommand, CreateCommunityError, CreateCommunityResponse,
+    CreateCommunityCommand, CreateCommunityError, CreateCommunityField, CreateCommunityResource,
+    CreateCommunityResponse,
 };
 use communities_application::errors::{
-    Conflict, ContentRejected, DependencyUnavailable, Field, Validation,
+    Conflict, ContentRejected, DependencyUnavailable, Validation,
 };
 use edge_http::{AuthenticatedAccount, Problem, unexpected};
 use kernel::Failure;
@@ -75,29 +76,34 @@ pub(crate) async fn handle(
 }
 
 /// Nombre del campo en la petición HTTP: vocabulario de transporte.
-fn field_name(field: Field) -> &'static str {
+fn field_name(field: CreateCommunityField) -> &'static str {
     match field {
-        Field::Slug => "slug",
-        Field::Name => "name",
+        CreateCommunityField::Slug => "slug",
+        CreateCommunityField::Name => "name",
     }
 }
 
 /// Un helper por hoja (ERR-4). Un código por campo, sin comodín: un campo que
 /// el borde no conoce es un defecto del servidor, no del cliente, y no compila.
-fn validation(leaf: &Validation) -> Problem {
+/// El enum es el de este caso de uso: solo los campos que emite, sin brazos de
+/// más.
+fn validation(leaf: &Validation<CreateCommunityField>) -> Problem {
     let code = match leaf.field {
-        Field::Slug => codes::INVALID_COMMUNITY_SLUG,
-        Field::Name => codes::INVALID_COMMUNITY_NAME,
+        CreateCommunityField::Slug => codes::INVALID_COMMUNITY_SLUG,
+        CreateCommunityField::Name => codes::INVALID_COMMUNITY_NAME,
     };
     Problem::validation(format!("invalid field: {}", field_name(leaf.field))).with_code(code)
 }
 
-fn conflict(leaf: &Conflict) -> Problem {
-    Problem::conflict(format!("{} already exists", leaf.resource))
-        .with_code(codes::SLUG_ALREADY_EXISTS)
+fn conflict(leaf: &Conflict<CreateCommunityResource>) -> Problem {
+    match leaf.resource {
+        CreateCommunityResource::Community => {
+            Problem::conflict("community already exists").with_code(codes::SLUG_ALREADY_EXISTS)
+        }
+    }
 }
 
-fn content_rejected(leaf: &ContentRejected) -> Problem {
+fn content_rejected(leaf: &ContentRejected<CreateCommunityField>) -> Problem {
     Problem::content_rejected(format!(
         "{} rejected: {}",
         field_name(leaf.field),

@@ -1,5 +1,8 @@
-use super::{CreateCommunityCommand, CreateCommunityError, CreateCommunityResponse};
-use crate::errors::{Conflict, ContentRejected, DependencyUnavailable, Field, Validation};
+use super::{
+    CreateCommunityCommand, CreateCommunityError, CreateCommunityField, CreateCommunityResource,
+    CreateCommunityResponse,
+};
+use crate::errors::{Conflict, ContentRejected, DependencyUnavailable, Validation};
 use crate::ports::inbound::CreateCommunityUseCase;
 use crate::ports::outbound::dtos::{ModerationError, ModerationVerdict, ReviewContentRequest};
 use crate::ports::outbound::{CommunityEventPublisher, CommunityRepository, ModerationGateway};
@@ -43,16 +46,22 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
     fn execute(&self, command: CreateCommunityCommand) -> BoxFuture<'_, Outcome> {
         Box::pin(async move {
             // Errores de dominio → hoja plana del contrato, sin envolver (ERR-2).
-            let slug = CommunitySlug::new(command.slug)
-                .map_err(|_| Failure::expected(Validation { field: Field::Slug }))?;
-            let name = CommunityName::new(command.name)
-                .map_err(|_| Failure::expected(Validation { field: Field::Name }))?;
+            let slug = CommunitySlug::new(command.slug).map_err(|_| {
+                Failure::expected(Validation {
+                    field: CreateCommunityField::Slug,
+                })
+            })?;
+            let name = CommunityName::new(command.name).map_err(|_| {
+                Failure::expected(Validation {
+                    field: CreateCommunityField::Name,
+                })
+            })?;
 
             // `find_*` devuelve Option; el caso de uso decide que existir es un
             // conflicto (ERR-1). `?` propaga el `Fault` como árbol B.
             if self.communities.find_by_slug(&slug).await?.is_some() {
                 return Err(Failure::expected(Conflict {
-                    resource: "community",
+                    resource: CreateCommunityResource::Community,
                 }));
             }
 
@@ -75,7 +84,7 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
                 })?;
             if let ModerationVerdict::Rejected { reason } = verdict {
                 return Err(Failure::expected(ContentRejected {
-                    field: Field::Name,
+                    field: CreateCommunityField::Name,
                     reason,
                 }));
             }
@@ -213,7 +222,9 @@ mod tests {
         assert!(matches!(
             result,
             Err(Failure::Expected(CreateCommunityError::Validation(
-                Validation { field: Field::Slug }
+                Validation {
+                    field: CreateCommunityField::Slug
+                }
             )))
         ));
         assert!(repository.saved().is_empty());
@@ -228,7 +239,9 @@ mod tests {
         assert!(matches!(
             result,
             Err(Failure::Expected(CreateCommunityError::Validation(
-                Validation { field: Field::Name }
+                Validation {
+                    field: CreateCommunityField::Name
+                }
             )))
         ));
     }
@@ -330,7 +343,10 @@ mod tests {
             matches!(
                 &result,
                 Err(Failure::Expected(CreateCommunityError::ContentRejected(
-                    ContentRejected { field: Field::Name, reason }
+                    ContentRejected {
+                        field: CreateCommunityField::Name,
+                        reason
+                    }
                 ))) if !reason.is_empty()
             ),
             "{result:?}"

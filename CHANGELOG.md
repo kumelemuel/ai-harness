@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.0-rc.4.10 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.10, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **Hojas genéricas y enums por caso de uso** (ERR-2): lo que nombra una hoja
+  (campo, recurso) es un enum cerrado del caso de uso (`CreateCommunityField`,
+  `CreateCommunityResource`), no un `Field` del contexto ni un
+  `&'static str`; las hojas son genéricas (`Validation<F>`, `Conflict<R>`,
+  `ContentRejected<F>`). Así el `fold` no tiene brazos para lo que su caso de
+  uso no emite (kumenity R23, ERR-2.13, D18). Principio ERR-2, skill
+  `error-handling` y README del stack.
+
+### Agregado
+- **`CheckCommunitySlugAvailability` en la plantilla**: el segundo productor de
+  `Validation`, con su propio enum. Un slug ocupado es `available: false` aquí y
+  `Conflict` en `CreateCommunity`: el corte de ERR-2. `GET
+  /communities/slug-availability?slug=…`. `evals/review-planted/planted.diff`
+  se regeneró con las mismas cuatro violaciones.
+
 ## 1.0.0-rc.4.9 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.9, `craft-web` 1.0.0-rc.1 (sin cambios).

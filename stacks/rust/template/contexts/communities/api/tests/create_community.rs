@@ -7,12 +7,19 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode, header::CONTENT_TYPE};
 use communities_api::CommunitiesApi;
 use communities_application::commands::create_community::{
-    CreateCommunityCommand, CreateCommunityError, CreateCommunityResponse,
+    CreateCommunityCommand, CreateCommunityError, CreateCommunityField, CreateCommunityResource,
+    CreateCommunityResponse,
 };
 use communities_application::errors::{
-    Conflict, ContentRejected, DependencyUnavailable, Field, Validation,
+    Conflict, ContentRejected, DependencyUnavailable, Validation,
 };
-use communities_application::ports::inbound::CreateCommunityUseCase;
+use communities_application::ports::inbound::{
+    CheckCommunitySlugAvailabilityUseCase, CreateCommunityUseCase,
+};
+use communities_application::queries::check_community_slug_availability::{
+    CheckCommunitySlugAvailabilityError, CheckCommunitySlugAvailabilityQuery,
+    CheckCommunitySlugAvailabilityResponse,
+};
 use edge_http::AuthenticatedAccount;
 use kernel::{BoxFuture, Failure, Fault, FaultReporter};
 use std::sync::{Arc, Mutex};
@@ -26,6 +33,24 @@ impl CreateCommunityUseCase for StubCreateCommunityUseCase {
     fn execute(&self, _: CreateCommunityCommand) -> BoxFuture<'_, Outcome> {
         let outcome = (self.0)();
         Box::pin(async move { outcome })
+    }
+}
+
+/// Esta ruta no consulta slugs: si la llamara, el test fallaría con 500.
+struct StubCheckCommunitySlugAvailabilityUseCase;
+
+impl CheckCommunitySlugAvailabilityUseCase for StubCheckCommunitySlugAvailabilityUseCase {
+    fn execute(
+        &self,
+        _: CheckCommunitySlugAvailabilityQuery,
+    ) -> BoxFuture<
+        '_,
+        Result<
+            CheckCommunitySlugAvailabilityResponse,
+            Failure<CheckCommunitySlugAvailabilityError>,
+        >,
+    > {
+        Box::pin(async { Err(Failure::Unexpected(Fault::new("no se consulta nada aquí"))) })
     }
 }
 
@@ -45,6 +70,7 @@ async fn post(
     let reporter = Arc::new(SpyFaultReporterAdapter::default());
     let app = CommunitiesApi {
         create_community: Arc::new(StubCreateCommunityUseCase(outcome)),
+        check_community_slug_availability: Arc::new(StubCheckCommunitySlugAvailabilityUseCase),
         faults: reporter.clone(),
     }
     .protected();
@@ -97,7 +123,11 @@ async fn created_returns_201_with_http_response() {
 #[tokio::test]
 async fn an_invalid_slug_returns_400_with_its_code() {
     let (status, _, body, _) = post(
-        || Err(Failure::expected(Validation { field: Field::Slug })),
+        || {
+            Err(Failure::expected(Validation {
+                field: CreateCommunityField::Slug,
+            }))
+        },
         Some("alice"),
     )
     .await;
@@ -114,7 +144,11 @@ async fn an_invalid_slug_returns_400_with_its_code() {
 #[tokio::test]
 async fn an_invalid_name_returns_400_with_its_code() {
     let (status, _, body, _) = post(
-        || Err(Failure::expected(Validation { field: Field::Name })),
+        || {
+            Err(Failure::expected(Validation {
+                field: CreateCommunityField::Name,
+            }))
+        },
         Some("alice"),
     )
     .await;
@@ -132,7 +166,7 @@ async fn conflict_returns_409_problem_details() {
     let (status, content_type, body, _) = post(
         || {
             Err(Failure::expected(Conflict {
-                resource: "community",
+                resource: CreateCommunityResource::Community,
             }))
         },
         Some("alice"),
@@ -153,7 +187,7 @@ async fn content_rejected_returns_422_problem_details() {
     let (status, content_type, body, _) = post(
         || {
             Err(Failure::expected(ContentRejected {
-                field: Field::Name,
+                field: CreateCommunityField::Name,
                 reason: "offensive language".into(),
             }))
         },
