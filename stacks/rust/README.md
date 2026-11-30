@@ -424,7 +424,10 @@ deja de estar vacío, el test eximido pide borrarla (falla con o sin la variable
 falla si el conjunto no es suyo. `ratchet.rs::ver_1_material_exemptions_name_tests` falla si
 la línea no tiene motivo, si se repite o si el test no existe o no revisa material (no llama a
 `assert_no_violations`). El hook `pre-edit` bloquea al agente cualquier exención nueva,
-también con `CRAFT_BACKEND_BASELINE_INIT=1`: la escribe el usuario a mano. La plantilla la trae
+también con `CRAFT_BACKEND_BASELINE_INIT=1`: la escribe el usuario a mano. Borrarla no se
+bloquea, a propósito: agregar una exención apaga una regla y requiere una persona; quitarla
+endurece la verificación, como achicar la línea base, y la hace el agente cuando el test lo
+pide. La plantilla la trae
 vacía. Si una versión del harness renombra un test o el texto de un conjunto, el CHANGELOG lo
 dice con el mapeo viejo → nuevo, como con las claves de `baseline.txt`.
 

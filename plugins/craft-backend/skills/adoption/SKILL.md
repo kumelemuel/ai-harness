@@ -88,8 +88,19 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
   aparece una violación nueva, detente y avisa. Nunca agregues líneas.
 - Al activar `ARCH_REQUIRE_MATERIAL=1`, un conjunto que quedará vacío para
   siempre (sin eventos, puertos sin errores declarados) se exime en
-  `tools/architecture/material-exempt.txt`. Nunca lo escribes tú: propón la
-  línea y su motivo, y el usuario la agrega a mano (el hook te bloquea).
+  `tools/architecture/material-exempt.txt`. **Agregar una exención requiere
+  una persona; quitarla, no.** Agregarla apaga una regla: nunca la escribes
+  tú. Propón la línea y su motivo, y el usuario la agrega a mano (el hook te
+  bloquea). Quitarla endurece la verificación, igual que achicar la línea base:
+  cuando el test pide borrarla (el conjunto dejó de estar vacío), bórrala tú
+  en la misma rebanada, y el hook lo deja pasar.
+- **Movimientos.** Un archivo que se mueve o se renombra lo hace en un commit
+  propio, con el contenido idéntico (`git show -M` da 100 % de similitud). Ese
+  commit solo ajusta, en otros archivos, las rutas que hacen falta para
+  compilar: declaraciones de módulo, imports y manifiestos que lo nombran.
+  Reunir archivos, partirlos o cambiar lo que dicen va en otro commit, antes o
+  después. Así la revisión del movimiento es mecánica, y el trinquete (que no
+  sigue los movimientos) no pierde una violación por el camino.
 - La red de seguridad (tests de caracterización) no se modifica, salvo los
   cambios de contrato de §5.5 para esta rebanada.
 - Sigue el "Ritual de rebanada" de §5.1 (commits, limpieza). Si falta, usa la
@@ -140,35 +151,61 @@ de las entradas, la línea base tiene que volver a llenarse. Es la única
 excepción a "solo se achica", y por eso tiene su propio procedimiento:
 
 1. Rama desde `main` y **PR propio, sin cambios de código** de producción: así
-   la diferencia en la línea base solo puede venir del harness.
+   la diferencia en la línea base solo puede venir del harness. Si una
+   rebanada está abierta, termina antes.
 2. Comprueba la variable: `echo $CRAFT_BACKEND_BASELINE_INIT` tiene que dar `1`.
    Si no, detente: el usuario reabre con `CRAFT_BACKEND_BASELINE_INIT=1 claude
-   --continue` (exportarla a mitad de sesión no llega al hook).
+   --continue` (exportarla a mitad de sesión no llega al hook). Comprueba
+   también que el plugin instalado es el del `<tag>`: la `version` de
+   `${CLAUDE_SKILL_DIR}/../../.claude-plugin/plugin.json` coincide con el tag
+   (sin la `v`). La plantilla que se copia y se compara es la del plugin
+   instalado; si no coincide, detente y avisa.
 3. Guarda la línea base vigente: `git show main:tools/architecture/baseline.txt
    > /tmp/baseline-old.txt`.
 4. Copia `tools/architecture` del `<tag>` (en Rust, de la plantilla del stack)
-   sin tocar `baseline.txt` ni `material-exempt.txt`, y conserva lo que el proyecto adapta (anótalo en
-   el PR). Vacía las entradas (deja la cabecera nueva) y escribe las que
+   sin tocar las entradas de `baseline.txt` ni las exenciones de
+   `material-exempt.txt` (de los dos sí se copia la cabecera nueva), y conserva
+   lo que el proyecto adapta (anótalo en el PR). Vacía las entradas (deja la cabecera nueva) y escribe las que
    imprimen los tests, como en el paso 4 de "Empezar": el volcado a
    `/tmp/baseline-entries.txt` y después Write, nunca `>>`. No las escribas a
    mano.
-   Si un test falla por una exención de `material-exempt.txt` (el tag renombró
-   el test o el texto del conjunto), detente: propón al usuario la línea
-   renombrada según el CHANGELOG, y él la escribe.
-5. Compara con el script de esta skill: `python3
+   Si un test falla por una exención de `material-exempt.txt`: si el tag
+   renombró el test o el texto del conjunto, detente y propón al usuario la
+   línea renombrada según el CHANGELOG (él la escribe); si el test pide
+   borrarla porque el conjunto ya tiene material, bórrala tú y anótalo en el
+   PR.
+5. Con la línea base nueva en verde, corre los tests de arquitectura con
+   `ARCH_REQUIRE_MATERIAL=1` (en Rust, `ARCH_REQUIRE_MATERIAL=1 cargo test -p
+   architecture --no-fail-fast`). Una versión nueva puede traer un conjunto que
+   en este proyecto queda vacío: necesita una exención nueva (propónla con su
+   motivo; la escribe el usuario). Si el proyecto todavía no activa la variable
+   en su CI, anota el resultado en el PR sin agregar exenciones.
+6. Compara lo que el proyecto copió de la plantilla fuera de `tools/architecture`
+   (en Rust: `kernel/`, `edge/*`, `infrastructure/*`, los lints de
+   `[workspace.lints]`, `clippy.toml` y `rustfmt.toml`) con la plantilla del
+   tag, que está en `${CLAUDE_SKILL_DIR}/../rust-stack/references/template/`:
+   `diff -ru <plantilla>/kernel/src kernel/src`, y lo mismo con cada crate
+   copiado. Separa lo que el proyecto adaptó a propósito (está en §5.1 o en el
+   archivo de una rebanada) de lo que la versión nueva cambió. Cada cambio de la
+   plantilla va al PR con la rebanada que lo adopta; en este PR no se copia
+   código de producción.
+7. Compara la línea base con el script de esta skill: `python3
    "${CLAUDE_SKILL_DIR}/scripts/compare_baseline.py" /tmp/baseline-old.txt
    tools/architecture/baseline.txt` (`${CLAUDE_SKILL_DIR}` es el directorio de
    este archivo, no el del proyecto). Agrupa en: se mantienen, cambian de clave (mapeo viejo → nuevo),
    desaparecen, bajan o suben de conteo, y nuevas.
-6. **Si algo desaparece o baja (salida 1), detente y avisa.** Sin cambios de
+8. **Si algo desaparece o baja (salida 1), detente y avisa.** Sin cambios de
    código, nada debería cerrarse: puede ser un cierre en falso (la versión nueva
    dejó de detectar la violación). No lo expliques tú; lo decide el usuario
    con evidencia.
-7. Cada entrada nueva o que sube necesita un ID del inventario (uno existente o
+9. Cada entrada nueva o que sube necesita un ID del inventario (uno existente o
    el siguiente libre de su regla) y una rebanada que la cierre. Actualiza §2,
    §5.6 (y el `slices/R<n>.md` de la rebanada que la cierra) y la fila de §5.10
-   en `archive.md`.
-8. El análisis completo del script va en el cuerpo del PR. El PR, como en las
-   rebanadas, solo si el usuario lo pidió.
-9. Fila en `costs.md` con `Tokens: pendiente`, y termina el reporte pidiendo el
-   `/cost`, como al cerrar una rebanada.
+   en `archive.md`. Lo mismo con cada cambio de la plantilla del paso 6: va al
+   `slices/R<n>.md` de la rebanada que lo adopta o, si todavía no hay una, a una
+   línea nueva del índice de §5.3.
+10. El análisis completo del script y la comparación del paso 6 van en el
+    cuerpo del PR. El PR se abre como en las rebanadas: si el usuario lo pidió
+    o si el "Ritual de rebanada" de §5.1 dice que siempre.
+11. Fila en `costs.md` con `Tokens: pendiente`, y termina el reporte pidiendo el
+    `/cost`, como al cerrar una rebanada.

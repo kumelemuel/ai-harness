@@ -12,4 +12,6 @@
 # existe o que no revisa material.
 #
 # Solo la agrega el usuario, a mano (el hook `pre-edit` bloquea al agente).
+# Borrarla sí puede el agente, cuando el test lo pide: quitar una exención
+# endurece la verificación, como achicar la línea base.
 # En un proyecto nuevo y en la plantilla queda vacía.
