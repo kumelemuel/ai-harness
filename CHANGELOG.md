@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0-rc.4.2 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.2, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **`sincronizar` sigue el ritual del proyecto** (skill `adoption`): el PR se
+  abre si el usuario lo pidió o si §5.1 dice que siempre, como en las rebanadas.
+  Agrega `ARCH_REQUIRE_MATERIAL=1` después del llenado y compara con la
+  plantilla del tag lo que el proyecto copió fuera de `tools/architecture`
+  (`kernel/`, `edge/*`, `infrastructure/*`, lints y formato). En S4 de kumenity
+  las dos cosas se hicieron a mano.
+- **Exenciones de material: agregar requiere una persona, quitar no** (VER-1):
+  la skill, el README del stack y la cabecera de `material-exempt.txt` explican
+  la asimetría que el hook ya aplicaba. Quitar una exención endurece la
+  verificación, como achicar la línea base.
+- **Movimientos sin cambios de contenido** (skill `adoption`): el commit que
+  mueve o renombra un archivo no cambia su contenido; solo ajusta rutas en
+  otros archivos para compilar.
+
 ## 1.0.0-rc.4.1 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.1, `craft-web` 1.0.0-rc.1 (sin cambios).
