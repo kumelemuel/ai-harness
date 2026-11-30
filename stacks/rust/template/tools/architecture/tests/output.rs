@@ -338,7 +338,8 @@ fn rs_2_panics_name_the_invariant() {
         .collect();
     assert_no_violations(
         "rs_2_panics_name_the_invariant",
-        "RS-2: cada `panic!` y `unreachable!` de producción empieza con \"invariante:\"",
+        "RS-2: cada `panic!` y `unreachable!` de producción empieza con \"invariante:\" (o \
+         \"pendiente:\", transitorio, TDD-1)",
         &[("archivos de producción", checked)],
         violations,
     );
@@ -421,11 +422,13 @@ mod expects {
 
 /// Macros que entran en pánico y llevan mensaje (RS-2). `todo!` y
 /// `unimplemented!` no están: son código sin terminar, y los prohíbe clippy
-/// (`todo`, `unimplemented` en deny).
+/// (`todo`, `unimplemented` en deny). `std::panic::panic_any` y los `assert*!`
+/// con mensaje tampoco: los revisa el revisor.
 const PANIC_MACROS: &[&str] = &["panic", "unreachable"];
 
 /// `panic!`/`unreachable!` de un archivo cuyo mensaje no empieza con
-/// `"invariante:"`: `(línea, macro y mensaje)`. Sin mensaje, o con uno que no
+/// `"invariante:"` ni con `"pendiente:"` (el brazo del `fold` de una variante
+/// nueva en el commit del contrato, TDD-1; transitorio, como en `expect`): `(línea, macro y mensaje)`. Sin mensaje, o con uno que no
 /// es un literal, también cuenta.
 fn unnamed_panics(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
     let tokens: Vec<TokenTree> = tokens.into_iter().collect();
@@ -446,8 +449,9 @@ fn unnamed_panics(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
                             || matches!(&rest[0], TokenTree::Punct(p) if p.as_char() == ',') =>
                     {
                         let text = lit.to_string();
-                        let named = syn::parse_str::<syn::LitStr>(&text)
-                            .is_ok_and(|m| m.value().starts_with("invariante:"));
+                        let named = syn::parse_str::<syn::LitStr>(&text).is_ok_and(|m| {
+                            EXPECT_PREFIXES.iter().any(|p| m.value().starts_with(p))
+                        });
                         if named {
                             continue;
                         }
@@ -490,6 +494,16 @@ mod panics {
         assert_eq!(
             found(r#"fn f() { panic!("boom"); std::unreachable!("nunca"); }"#),
             ["panic!(\"boom\")", "unreachable!(\"nunca\")"]
+        );
+    }
+
+    /// El brazo del `fold` de una variante nueva, en el commit del contrato
+    /// (TDD-1): transitorio, como `expect("pendiente: …")`.
+    #[test]
+    fn a_pending_fold_arm_passes() {
+        assert_eq!(
+            found(r#"fn f() { unreachable!("pendiente: traducir la variante con su test"); }"#),
+            Vec::<String>::new()
         );
     }
 
