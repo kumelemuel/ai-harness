@@ -196,6 +196,56 @@ fn save<'a>(&'a self, c: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
 Costo: una asignación por llamada. Si un día se vuelve relevante, se puede pasar a
 genéricos en los caminos calientes sin cambiar los principios.
 
+### Adaptador bloqueante
+
+Un adaptador que hace trabajo bloqueante o de CPU (un hasher como Argon2, un driver síncrono)
+no lo hace en el executor: lo pasa a `tokio::task::spawn_blocking` dentro de su `BoxFuture`.
+`spawn_blocking` pide `'static`, así que se clona lo prestado. Su `JoinError` tiene dos
+causas: si la tarea entró en pánico (un invariante roto, RS-2), el pánico se vuelve a lanzar,
+como si el trabajo hubiera corrido en línea, y lo atrapa la última red del borde; si se canceló
+(el runtime se apaga), es un `Fault` con un mensaje fijo, sin el texto del `JoinError`, que puede
+traer datos del trabajo (aquí, de una contraseña). El crate del adaptador depende de `tokio`
+(infraestructura, nunca el núcleo):
+
+```rust
+// contexts/iam/infrastructure/src/argon2_password_hashing.rs
+impl PasswordHashingService for Argon2PasswordHashingAdapter {
+    fn hash<'a>(&'a self, password: &'a str) -> BoxFuture<'a, Result<PasswordHash, Fault>> {
+        let (password, params) = (password.to_owned(), self.params.clone());
+        Box::pin(async move {
+            match tokio::task::spawn_blocking(move || hash_with(&params, &password)).await {
+                Ok(hashed) => hashed,
+                Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                Err(_) => Err(Fault::new("argon2: tarea bloqueante cancelada")),
+            }
+        })
+    }
+}
+```
+
+Su batería no corre con `run: block_on`: sin runtime, `spawn_blocking` entra en pánico. Corre
+con un runtime de tokio real, en los tests del adaptador:
+
+```rust
+fn on_tokio<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("invariante: el runtime de tokio de los tests arranca")
+        .block_on(future)
+}
+
+iam_application::password_hashing_service_contract! {
+    new_adapter: Argon2PasswordHashingAdapter::for_tests(),
+    run: on_tokio,
+}
+```
+
+La plantilla compila la misma forma (el `match`, como helper `blocking`) en
+`contexts/communities/infrastructure/tests/blocking_adapter.rs`, con el adaptador en memoria
+como trabajo bloqueante: la batería de `CommunityRepository` corre con `run: on_tokio`, un test
+fija que con `block_on` entra en pánico por falta de runtime, y otro que un pánico del trabajo
+no se convierte en `Fault`.
+
 ---
 
 ## Tests por capa (TDD-2)
