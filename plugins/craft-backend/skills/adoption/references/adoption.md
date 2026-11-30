@@ -1,1 +1,0 @@
-../../../../../templates/backend/adoption.md

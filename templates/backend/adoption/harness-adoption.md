@@ -1,10 +1,34 @@
 # Adopción del harness craft-backend
 
 <!--
-Plantilla de la skill `craft-backend:adoption`. Copiar a `docs/harness-adoption.md`
-del proyecto y reemplazar todo lo que está entre `<…>`. Este archivo guarda el
-estado de la adopción entre sesiones: cada sesión lo lee entero antes de empezar.
+Plantilla de la skill `craft-backend:adoption`: el documento vivo. Esta carpeta
+se copia entera a `docs/` del proyecto (`docs/harness-adoption.md` y
+`docs/harness-adoption/`), y se reemplaza todo lo que está entre `<…>`.
+`slices/R1.md` es la forma del archivo de cada rebanada.
 -->
+
+> **Dónde está cada cosa.** Aquí, lo vivo: cabecera, filas abiertas del
+> inventario (§2), dudas abiertas (§4), reglas (§5.1), el índice de las
+> rebanadas pendientes (§5.3) con sus dependencias (§5.4) y sus cambios de
+> contrato (§5.5), el cierre de los tests de arquitectura (§5.6), las
+> decisiones (§5.7, una línea por decisión), los puntos de replanificación
+> (§5.9) y las fricciones sin reportar (§6). En
+> [`harness-adoption/archive.md`](harness-adoption/archive.md), lo cerrado: el
+> resumen de la auditoría (§1), las filas resueltas o descartadas, §3, las dudas
+> resueltas, las filas hechas de §5.5, el texto completo de las decisiones, los
+> puntos de replanificación hechos, las sincronizaciones (§5.10), las fricciones
+> corregidas y el método. En
+> [`harness-adoption/costs.md`](harness-adoption/costs.md), el registro de
+> rebanadas con su costo (§5.8). En `harness-adoption/slices/R<n>.md`, el
+> detalle de cada rebanada pendiente; en `harness-adoption/archive/`, el de las
+> hechas.
+>
+> **Qué lee cada sesión.** Una sesión de rebanada (`/craft-backend:adoption
+> R<n>`) lee este documento entero y `harness-adoption/slices/R<n>.md`;
+> `archive.md` y `costs.md`, solo si los necesita. Al cerrar la rebanada, en el
+> mismo PR: sus filas cerradas pasan a `archive.md`, su archivo pasa a
+> `harness-adoption/archive/` (`git mv`), su línea sale del índice de §5.3 y su
+> fila de costo entra en `costs.md`.
 
 Este archivo guarda el estado entre sesiones de la adopción de los principios
 craft-backend (HEX, ERR, TDD, VER y los del stack) en este repositorio.
@@ -15,12 +39,17 @@ craft-backend (HEX, ERR, TDD, VER y los del stack) en este repositorio.
 | Plugin | `craft-backend@ai-harness` <versión> |
 | Commit auditado | `<sha>` (rama `<rama>`) |
 | Revisor | `craft-backend:architecture-reviewer`, auditoría completa en solo lectura |
-| Hallazgos | <N>: <a> de severidad alta, <m> media, <b> baja |
+| Hallazgos | <N>: <a> de severidad alta, <m> media, <b> baja. Resumen por regla en [`archive.md`](harness-adoption/archive.md#1-resumen) |
 
 ## Cómo mantener este archivo
 
-- Al resolver un hallazgo, cambiar su **Estado** de `abierto` a
-  `resuelto (<commit>)`. Si se descarta, poner `descartado` y el motivo.
+- **Lo cerrado sale de aquí en el mismo PR que lo cierra.** Un hallazgo
+  resuelto cambia su **Estado** a `resuelto (<commit>)` (o `descartado` y el
+  motivo) y su fila pasa a la tabla de su regla en `harness-adoption/archive.md`.
+  Lo mismo con una duda resuelta, una fila hecha de §5.5, una fricción
+  corregida y el detalle de una decisión. El archivo de la rebanada pasa de
+  `slices/` a `archive/`. Este documento solo crece con lo vivo: si pasa de
+  unas 300 líneas, algo cerrado quedó aquí.
 - Los IDs de hallazgo (`HEX-1.3`, `ERR-4.2`…) son estables: no se renumeran. Un
   hallazgo nuevo recibe el siguiente número libre de su regla.
 - Después de cada punto de replanificación (§5.9), volver a auditar con
@@ -31,23 +60,20 @@ craft-backend (HEX, ERR, TDD, VER y los del stack) en este repositorio.
 
 1. **<ID>:** <lo que no puede esperar a su rebanada, como un secreto versionado>.
 
-Ya resueltas: <IDs y commit>.
+Las ya resueltas pasan a `archive.md` («Cabecera y prioridades: lo resuelto»).
 
 ## 1. Resumen
 
-| Regla | Alta | Media | Baja | Total |
-|---|---|---|---|---|
-| HEX-1 Dependencias hacia adentro | | | | |
-| <una fila por regla con hallazgos> | | | | |
-| **Total** | | | | |
-
-Cada fila del inventario cuenta como un hallazgo. Cuando una misma violación se
-repite igual en varios archivos, la fila lista todas las ubicaciones.
+En [`archive.md`](harness-adoption/archive.md#1-resumen): es la foto de la
+auditoría inicial. Los conteos de hoy están en la cabecera.
 
 ## 2. Inventario
 
-Una tabla por skill. **Corrección** dice cómo queda según el principio, no cómo
-llegar.
+Solo las filas abiertas; las cerradas están en
+[`archive.md`](harness-adoption/archive.md#2-inventario). Una tabla por skill.
+**Corrección** dice cómo queda según el principio, no cómo llegar. Cada fila
+cuenta como un hallazgo; si una misma violación se repite igual en varios
+archivos, la fila lista todas las ubicaciones.
 
 ### HEX (hexagonal-architecture) y VER
 
@@ -72,16 +98,12 @@ llegar.
 
 ## 3. Reglas que se cumplen
 
-Sin ninguna violación:
-- **<ID>:** <por qué se cumple>.
-
-Partes que sí se cumplen dentro de reglas que tienen hallazgos:
-- **<ID> (<aspecto>):** <qué se cumple>.
+En [`archive.md`](harness-adoption/archive.md#3-reglas-que-se-cumplen).
 
 ## 4. Dudas y hallazgos plausibles sin confirmar
 
 No cuentan en el inventario. Si se confirman, pasan a él con el siguiente ID
-libre de su regla.
+libre de su regla; si se descartan, pasan a `archive.md`.
 
 - **<Tema> (<ID de regla>).** <Qué se vio y qué falta para confirmarlo.>
 
@@ -89,7 +111,7 @@ libre de su regla.
 
 Las rebanadas se citan como **R1…Rn**. Cada una es un PR que sale de `main`,
 sin PRs apilados, y tiene que estar verde en CI. En ese mismo PR se actualiza el
-inventario (`resuelto (<commit>)`), y el avance se anota en §5.8.
+inventario y lo cerrado pasa al archivo.
 
 Datos verificados que condicionan el plan:
 - `tools/architecture/baseline.txt` tiene <n> entradas. Coincide con la suma de §5.6.
@@ -120,23 +142,24 @@ Datos verificados que condicionan el plan:
 ### 5.2 <Decisión de orden: qué se corrige en el lugar y qué espera a la separación>
 
 <Recomendación y por qué. Por defecto: corregir en el lugar antes de mover.>
+Cuando ya se aplicó, pasa a `archive.md`.
 
 ### 5.3 Secuencia
 
 Tamaños: XS (<50 líneas), S (<200), M (<500), L (>500 o muchos archivos).
 
-#### Fase <n>: <nombre>
+Una línea por rebanada pendiente, en el orden del plan. El detalle (alcance,
+IDs, línea base, rojos, riesgos, contrato, tamaño y resultado) está en
+`harness-adoption/slices/R<n>.md`. *Lista* quiere decir que
+sus dependencias ya están hechas. Las hechas están en
+`harness-adoption/archive/`.
 
-**R<n>. <Título>.**
-- **IDs:** <hallazgos que cierra>.
-- **Toca:** <archivos>.
-- **Línea base:** <−k (qué entradas)> o sin cambios.
-- **Rojo:** <tests que fallan antes del cambio>.
-- **Contrato externo** (HTTP u otro transporte): <sin cambios, o qué cambia (§5.5)>.
-- **Riesgo:** <qué puede romperse>.
-- **Tamaño:** <XS | S | M | L>.
-- **Resultado:** <al terminar: commits, rojo visto, lo que señaló el revisor
-  y quedó para otra rebanada>.
+Si el plan tiene fases, un encabezado `#### Fase <n>: <nombre>` antes de las
+filas de cada una.
+
+| Rebanada | Estado | Depende de | Detalle |
+|---|---|---|---|
+| R1. <Título> | <lista \| pendiente> | <rebanadas> | [`R1.md`](harness-adoption/slices/R1.md) |
 
 > **Punto de replanificación P<n> (después de R<n>).** Ver §5.9.
 
@@ -149,10 +172,15 @@ R1 ─┬─ R2
 
 ### 5.5 Cambios del contrato externo (todos explícitos)
 
+Solo las filas pendientes; las hechas, en `archive.md`.
+
 | Rebanada | Cambio | Tests de caracterización que cambian |
 |---|---|---|
 
 ### 5.6 Cierre de cada test de arquitectura
+
+Solo los tests con entradas abiertas; los que quedaron en cero y la historia,
+en `archive.md`.
 
 | Test | Entradas hoy | Queda en cero en |
 |---|---|---|
@@ -161,22 +189,17 @@ Los hallazgos que no son de código no tienen rebanada: <IDs y por qué>.
 
 ### 5.7 Decisiones del usuario
 
-Decididas (<fecha>):
-- **D<n>. <Tema> (<rebanadas>): decidido, <qué>.** <Detalle.>
+Una línea por decisión, con la rebanada que la aplica. El planteo y el texto
+completo, en `archive.md`.
+
+- **D<n>** (<rebanadas>, <fecha>): <qué se decidió>.
 
 Abiertas:
 - **D<n>. <Tema> (<rebanadas>).** <Opciones a, b, c y cuál propone el plan.>
 
 ### 5.8 Registro de rebanadas
 
-Una fila por rebanada. La fila y el `resuelto (…)` del inventario se escriben en
-el mismo PR, con el número de PR; el commit de `main` (que cambia con un squash)
-se completa en el PR de documentación siguiente. **Tokens** es el consumo de la sesión que hizo
-la rebanada (lo que informa `/cost` al cerrarla). **Revisor** dice si se corrió
-`craft-backend:architecture-reviewer` y, si no, por qué.
-
-| Rebanada | PR | Commit | Toolchain | Tokens | Revisor | Notas |
-|---|---|---|---|---|---|---|
+En [`harness-adoption/costs.md`](harness-adoption/costs.md).
 
 ### 5.9 Puntos de replanificación
 
@@ -186,28 +209,22 @@ En cada uno, antes de abrir la rebanada siguiente:
 2. Los tests de arquitectura del stack, y comparar las entradas de `baseline.txt` con
    §5.6 menos lo ya cerrado. Si no coinciden, explicar la diferencia.
 3. Revisar las decisiones abiertas de §5.7 que bloquean lo que sigue.
-4. Comparar tamaño y tokens reales de §5.8 con lo estimado, y partir lo que
-   viene si algo quedó más grande de lo previsto.
-5. Reescribir aquí lo que cambie del plan, en un PR de solo documentación.
+4. Comparar tamaño y costo reales de `costs.md` con lo estimado, y partir lo
+   que viene si algo quedó más grande de lo previsto.
+5. Reescribir aquí lo que cambie del plan, en un PR de solo documentación. El
+   detalle del punto hecho va a `archive.md`.
 
 ### 5.10 Sincronizaciones con el harness
 
 Una por PR propio, sin cambios de código (`/craft-backend:adoption sincronizar
-<tag>`). El análisis completo de `compare_baseline.py` va en el PR; aquí, el
-resumen.
-
-| Fecha | Tag | PR | Entradas antes → después | Se mantienen | Cambian de clave | Nuevas (IDs) |
-|---|---|---|---|---|---|---|
+<tag>`). El análisis completo de `compare_baseline.py` va en el PR; la fila
+resumen de cada una, en `archive.md`.
 
 ## 6. Fricciones con el harness
 
 Lo que el harness no cubrió o cubrió mal durante la adopción. Cada fricción se
-reporta al harness. Al resolverse, se anota la versión que la cierra.
+reporta al harness. Al resolverse, se anota la versión que la cierra y la fila
+pasa a `archive.md`.
 
 | Fecha | Rebanada | Fricción | Efecto en la adopción | Estado en el harness |
 |---|---|---|---|---|
-
-## Método
-
-- <Qué se leyó y cómo se verificó cada `archivo:línea`.>
-- <Qué se ejecutó y qué no.>
