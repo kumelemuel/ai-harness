@@ -23,7 +23,10 @@ Prohibido:
 - **Modificar un test para que pase.** Si crees que el test está mal, detente,
   explica por qué y espera confirmación antes de cambiarlo.
 - Si el gate de Stop te bloquea en rojo intencional o con un test que crees
-  incorrecto, no lo modifiques: explica el estado y termina.
+  incorrecto, no lo modifiques: explica el estado y termina. Solo un fallo de
+  los tests del workspace puede ser rojo intencional: uno de arquitectura o de
+  clippy se corrige (un stub de la fase roja se escribe para que clippy lo
+  acepte), y los tests corren recién con esos dos en verde.
 
 **Firma que pasa a ser falible** (un puerto empieza a devolver `Result`): el
 commit de la firma falla fuerte con el error, `.expect("pendiente: propagar el

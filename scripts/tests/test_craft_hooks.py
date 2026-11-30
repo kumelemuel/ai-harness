@@ -338,6 +338,76 @@ class Stop(unittest.TestCase):
         code, message = self.run_hook("")
         self.assertEqual((code, message), (0, ""))
 
+    def run_with(self, failing: set[str], timeout: set[str] = frozenset(),
+                 compiles: bool = True) -> tuple[int, str, list[str]]:
+        """Corre el Stop con cambios sin commit; `failing` nombra los pasos que
+        fallan (`architecture`, `clippy`, `tests`). Devuelve también el orden."""
+        calls: list[str] = []
+
+        def fake(cmd: list[str], *args, **kwargs):
+            if cmd[0] == "git":
+                return craft_hooks.subprocess.CompletedProcess(cmd, 0, stdout=" M a.rs\n", stderr="")
+            step = (
+                "clippy" if cmd[1] == "clippy"
+                else "architecture" if "architecture" in cmd
+                else "tests"
+            )
+            calls.append(step)
+            if step in timeout:
+                raise craft_hooks.subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 0))
+            if step == "architecture" and not compiles:
+                return craft_hooks.subprocess.CompletedProcess(
+                    cmd, 101, stdout="", stderr="error[E0425]: cannot find value `x`\n"
+                )
+            if step in failing:
+                return craft_hooks.subprocess.CompletedProcess(
+                    cmd, 101, stdout=f"  - falla de {step}\n", stderr=""
+                )
+            return craft_hooks.subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        stderr = io.StringIO()
+        with mock.patch.object(craft_hooks, "run", side_effect=fake), redirect_stderr(stderr):
+            code = craft_hooks.stop({"cwd": self.tmp.name})
+        return code, stderr.getvalue(), calls
+
+    def test_architecture_runs_before_clippy_and_the_tests(self) -> None:
+        _, _, calls = self.run_with(set())
+        self.assertEqual(calls, ["architecture", "clippy", "tests"])
+
+    def test_architecture_and_clippy_failures_are_reported_together(self) -> None:
+        code, message, calls = self.run_with({"architecture", "clippy"})
+        self.assertEqual(code, 2)
+        self.assertIn("falla de architecture", message)
+        self.assertIn("falla de clippy", message)
+        self.assertNotIn("tests", calls, "con arquitectura o clippy en rojo, no corre el resto")
+
+    def test_an_architecture_failure_alone_skips_the_workspace_tests(self) -> None:
+        code, _, calls = self.run_with({"architecture"})
+        self.assertEqual((code, calls), (2, ["architecture", "clippy"]))
+
+    def test_a_clippy_timeout_keeps_the_architecture_failure(self) -> None:
+        code, message, _ = self.run_with({"architecture"}, timeout={"clippy"})
+        self.assertEqual(code, 2)
+        self.assertIn("falla de architecture", message)
+        self.assertIn("tiempo límite", message)
+
+    def test_only_a_workspace_test_failure_can_be_an_intentional_red(self) -> None:
+        _, clippy, _ = self.run_with({"clippy"})
+        self.assertNotIn("rojo es intencional", clippy)
+        self.assertIn("no corrieron", clippy)
+        _, tests, _ = self.run_with({"tests"})
+        self.assertIn("rojo es intencional", tests)
+
+    def test_architecture_that_does_not_compile_is_not_to_be_edited(self) -> None:
+        _, message, _ = self.run_with(set(), compiles=False)
+        self.assertIn("No se pudieron ejecutar los tests de arquitectura", message)
+        self.assertIn("No modifiques tools/architecture", message)
+
+    def test_a_clippy_failure_alone_still_blocks(self) -> None:
+        code, message, _ = self.run_with({"clippy"})
+        self.assertEqual(code, 2)
+        self.assertIn("falla de clippy", message)
+
 
 class SessionStart(unittest.TestCase):
     """Una sesión con `CRAFT_BACKEND_BASELINE_INIT=1` tiene el trinquete abierto: avisa."""
