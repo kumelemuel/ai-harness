@@ -101,6 +101,7 @@ cambiaron de mecanismo.
 | RS-2 | Un `panic!` o `unreachable!` de producción nombra el invariante (`"invariante:"`, o `"pendiente:"` transitorio de TDD-1 en el brazo de una variante nueva); sin mensaje también es violación | `test` | `tests/output.rs::rs_2_panics_name_the_invariant`, `tests/output.rs::panics::a_panic_without_a_message_is_found` |
 | RS-2 | `panic!` y `expect` solo para invariantes rotos (que el invariante lo sea), y ningún `"pendiente:"` al final del rango | `revisor:architecture-reviewer` | Prioridad 6 del revisor |
 | RS-3 | Puertos async con `BoxFuture`, sin `async-trait` en el núcleo | `test` | `tests/dependencies.rs::hex_2_core_depends_only_on_std_and_the_kernel` |
+| RS-3 | Forma de los métodos de puerto: `BoxFuture`; con argumentos prestados, un único lifetime en `&'a self`, cada `&'a T` y el future | `test` | `tests/port_shape.rs::rs_3_ports_return_box_future_with_a_single_lifetime`, `tests/port_shape.rs::shapes::two_lifetimes_are_a_violation` |
 | RS-4 | Tests de arquitectura con `toml` y `syn` | `test` | `tests/naming.rs`, `tests/dependencies.rs`, `tests/errors.rs`, `tests/ports.rs`, `tests/output.rs`, `tests/kernel.rs` |
 | WEB-1 | Las páginas on-demand son exactamente las declaradas | `test` | `routes.test.ts` |
 | WEB-2 | Una sola fuente de rutas, sin rutas internas a mano | `test` | `routes.test.ts` |
