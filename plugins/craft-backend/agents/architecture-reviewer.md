@@ -99,9 +99,10 @@ arquitectura:
 
 6. **RS-2 (Rust): `panic!` solo para invariantes rotos.** Clippy ya prohíbe
    `unwrap`, `todo!` y `unimplemented!`. Revisa cada `panic!`, `expect` y
-   `unreachable!` del diff:
-   el mensaje de `expect` empieza con `"invariante: …"` y nombra cuál, y nunca
-   cubre un fallo de negocio (árbol A) ni uno técnico que debería ser `Fault`.
+   `unreachable!` del diff. Que el mensaje empiece con `"invariante:"` ya lo
+   verifican `rs_2_expect_names_the_invariant` y `rs_2_panics_name_the_invariant`;
+   tú revisas que nombre un invariante de verdad, y que nunca cubra un fallo de
+   negocio (árbol A) ni uno técnico que debería ser `Fault`.
    Los tests y `testing.rs` están exentos. `tests/output.rs::rs_2_*` ya exige el
    prefijo: tu parte es que el invariante lo sea. `"pendiente: …"` solo vale en
    el commit que vuelve falible la firma de un puerto (TDD-1), y en el commit

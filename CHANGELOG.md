@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-rc.4.5 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.5, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **`rs_2_panics_name_the_invariant`** (RS-2): `panic!` y `unreachable!` de
+  producción empiezan con `"invariante:"` (o `"pendiente:"`, el brazo del `fold`
+  de una variante nueva en el commit del contrato, TDD-1), como `expect`;
+  `unreachable!()` sin mensaje también es violación. Es un test nuevo, no un renombre de
+  `rs_2_expect_names_the_invariant`: las claves de la línea base no cambian.
+  Antes solo lo veía el revisor. En kumenity no suma entradas (su único
+  `panic!` está en un test).
+
+### Filas que cambiaron de mecanismo
+- RS-2 (mensaje de `panic!` y `unreachable!`): de revisor a test.
+
 ## 1.0.0-rc.4.4 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.4, `craft-web` 1.0.0-rc.1 (sin cambios).
