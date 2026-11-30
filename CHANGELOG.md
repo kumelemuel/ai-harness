@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-rc.4.4 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.4, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Lints de la plantilla Rust** (RS-2, ERR-4): `todo`, `unimplemented` y
+  `dbg_macro` en `deny`, y `allow-dbg-in-tests` en `clippy.toml`. `todo!` y
+  `unimplemented!` quedan prohibidos también en los tests, porque clippy no trae
+  `allow-todo-in-tests` (D16 de kumenity).
+
+### Filas que cambiaron de mecanismo
+- RS-2 (código sin terminar): de revisión a herramienta (clippy).
+- ERR-4 (`dbg!` fuera de los tests, fuera del núcleo): de revisión a herramienta (clippy).
+
 ## 1.0.0-rc.4.3 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.3, `craft-web` 1.0.0-rc.1 (sin cambios).
