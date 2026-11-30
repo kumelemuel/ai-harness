@@ -26,6 +26,12 @@ fn shape_violation(sig: &syn::Signature) -> Option<String> {
     let Some(receiver) = sig.receiver() else {
         return Some("sin `&self`: un puerto es un objeto (`Arc<dyn …>`)".into());
     };
+    if receiver.colon_token.is_some() {
+        return Some("`self: &…`: usar la forma abreviada `&self` o `&'a self`".into());
+    }
+    if receiver.mutability.is_some() {
+        return Some("`&mut self`: un puerto se usa como `&self`, a través de `Arc<dyn …>`".into());
+    }
     let own = receiver
         .reference
         .as_ref()
@@ -44,7 +50,13 @@ fn shape_violation(sig: &syn::Signature) -> Option<String> {
             syn::visit::visit_type(&mut borrowed, &arg.ty);
         }
     }
-    if borrowed.0.is_empty() {
+    if borrowed.impl_trait {
+        return Some(
+            "argumento `impl Trait`: el trait deja de ser dyn-compatible; usar `&'a dyn Trait`"
+                .into(),
+        );
+    }
+    if borrowed.lifetimes.is_empty() {
         // Por valor: `&self` con `'_`, o `&'a self` con `'a`.
         return match (own.as_deref(), future.as_str()) {
             (None, "_") => None,
@@ -66,7 +78,7 @@ fn shape_violation(sig: &syn::Signature) -> Option<String> {
         wrong.push("`self`".to_string());
     }
     if borrowed
-        .0
+        .lifetimes
         .iter()
         .any(|l| l.as_deref() != Some(single.as_str()))
     {
@@ -105,16 +117,63 @@ fn future_lifetime(output: &syn::ReturnType) -> Option<String> {
     })
 }
 
-/// Lifetimes de las referencias de un tipo (`None` si está elidido).
+/// Lifetimes prestados de un tipo: los de sus referencias y los de sus rutas
+/// (`Foo<'a>`), `None` si están elididos. `'static` no presta nada. No entra en
+/// los `for<…>` ni en `Fn(…)`: sus lifetimes no son de la firma.
 #[derive(Default)]
-struct References(Vec<Option<String>>);
+struct References {
+    lifetimes: Vec<Option<String>>,
+    impl_trait: bool,
+}
+
+impl References {
+    fn push(&mut self, lifetime: Option<&syn::Lifetime>) {
+        match lifetime.map(|l| l.ident.to_string()) {
+            Some(name) if name == "static" => {}
+            Some(name) if name == "_" => self.lifetimes.push(None),
+            other => self.lifetimes.push(other),
+        }
+    }
+}
 
 impl<'ast> syn::visit::Visit<'ast> for References {
     fn visit_type_reference(&mut self, node: &'ast syn::TypeReference) {
-        self.0
-            .push(node.lifetime.as_ref().map(|l| l.ident.to_string()));
-        syn::visit::visit_type_reference(self, node);
+        self.push(node.lifetime.as_ref());
+        syn::visit::visit_type(self, &node.elem);
     }
+    fn visit_generic_argument(&mut self, node: &'ast syn::GenericArgument) {
+        match node {
+            syn::GenericArgument::Lifetime(l) => self.push(Some(l)),
+            _ => syn::visit::visit_generic_argument(self, node),
+        }
+    }
+    fn visit_type_impl_trait(&mut self, _: &'ast syn::TypeImplTrait) {
+        self.impl_trait = true;
+    }
+    fn visit_type_bare_fn(&mut self, _: &'ast syn::TypeBareFn) {}
+    fn visit_parenthesized_generic_arguments(
+        &mut self,
+        _: &'ast syn::ParenthesizedGenericArguments,
+    ) {
+    }
+    fn visit_bound_lifetimes(&mut self, _: &'ast syn::BoundLifetimes) {}
+}
+
+/// Traits de `items`, también dentro de módulos en línea, salvo los de test.
+fn traits_of(items: &[syn::Item]) -> Vec<&syn::ItemTrait> {
+    let mut found = Vec::new();
+    for item in items {
+        match item {
+            syn::Item::Trait(t) => found.push(t),
+            syn::Item::Mod(m) if !m.attrs.iter().any(|a| a.path().is_ident("cfg")) => {
+                if let Some((_, inner)) = &m.content {
+                    found.extend(traits_of(inner));
+                }
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 #[test]
@@ -131,10 +190,7 @@ fn rs_3_ports_return_box_future_with_a_single_lifetime() {
             };
             for file in rust_files(&dir) {
                 let syntax = parse(&file);
-                for item in &syntax.items {
-                    let syn::Item::Trait(t) = item else {
-                        continue;
-                    };
+                for t in traits_of(&syntax.items) {
                     for f in t.items.iter().filter_map(|i| match i {
                         syn::TraitItem::Fn(f) => Some(f),
                         _ => None,
@@ -168,6 +224,19 @@ mod shapes {
     fn check(code: &str) -> Option<String> {
         let f: syn::TraitItemFn = syn::parse_str(code).expect("invariante: firma de prueba");
         shape_violation(&f.sig)
+    }
+
+    #[test]
+    fn a_trait_in_an_inline_module_is_found() {
+        let file: syn::File = syn::parse_str(
+            "mod x { pub trait P { fn f(&self); } } #[cfg(test)] mod tests { trait Q {} }",
+        )
+        .expect("invariante: archivo de prueba");
+        let names: Vec<String> = traits_of(&file.items)
+            .iter()
+            .map(|t| t.ident.to_string())
+            .collect();
+        assert_eq!(names, ["P"]);
     }
 
     #[test]
@@ -231,6 +300,56 @@ mod shapes {
                 "fn save<'a, 'b>(&'a self, c: &'a Community) -> BoxFuture<'b, Result<(), Fault>>;"
             )
             .is_some()
+        );
+    }
+
+    #[test]
+    fn a_static_reference_is_not_borrowed() {
+        assert_eq!(
+            check("fn x(&self, c: &'static str) -> BoxFuture<'_, Result<(), Fault>>;"),
+            None
+        );
+        assert_eq!(
+            check(
+                "fn x<'a>(&'a self, c: &'a T, k: &'static str) -> BoxFuture<'a, Result<(), Fault>>;"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_higher_ranked_bound_is_not_a_second_lifetime() {
+        assert_eq!(
+            check(
+                "fn x<'a>(&'a self, f: &'a dyn for<'b> Fn(&'b T)) -> BoxFuture<'a, Result<(), Fault>>;"
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn an_impl_trait_argument_is_its_own_violation() {
+        let why = check("fn x(&self, f: impl Fn(&T)) -> BoxFuture<'_, Result<(), Fault>>;");
+        assert!(why.is_some_and(|w| w.contains("impl")));
+    }
+
+    #[test]
+    fn a_mutable_self_is_a_violation() {
+        assert!(check("fn x(&mut self) -> BoxFuture<'_, Result<(), Fault>>;").is_some());
+    }
+
+    #[test]
+    fn a_typed_self_is_named_as_such() {
+        let why = check("fn x<'a>(self: &'a Self, c: &'a T) -> BoxFuture<'a, Result<(), Fault>>;");
+        assert!(why.is_some_and(|w| w.contains("self: &")));
+    }
+
+    #[test]
+    fn a_lifetime_in_a_path_counts_as_borrowed() {
+        assert!(check("fn x(&self, c: Foo<'_>) -> BoxFuture<'_, Result<(), Fault>>;").is_some());
+        assert_eq!(
+            check("fn x<'a>(&'a self, c: Foo<'a>) -> BoxFuture<'a, Result<(), Fault>>;"),
+            None
         );
     }
 
