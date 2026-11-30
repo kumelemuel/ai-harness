@@ -98,7 +98,8 @@ arquitectura:
      `Stub` que guarda los comandos que recibe es un `Spy` mal nombrado.
 
 6. **RS-2 (Rust): `panic!` solo para invariantes rotos.** Clippy ya prohíbe
-   `unwrap`. Revisa cada `panic!`, `expect`, `unreachable!` y `todo!` del diff:
+   `unwrap`, `todo!` y `unimplemented!`. Revisa cada `panic!`, `expect` y
+   `unreachable!` del diff:
    el mensaje de `expect` empieza con `"invariante: …"` y nombra cuál, y nunca
    cubre un fallo de negocio (árbol A) ni uno técnico que debería ser `Fault`.
    Los tests y `testing.rs` están exentos. `tests/output.rs::rs_2_*` ya exige el

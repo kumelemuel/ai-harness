@@ -158,7 +158,7 @@ pub enum Failure<E> {
 | Puerto con errores declarados (ERR-3) | `Result<T, Failure<{Contrato}Error>>`; el handler traduce con `.map_err(\|f\| f.map_expected(…))`. En la plantilla: `ModerationGateway::review_content` devuelve `Result<ModerationVerdict, Failure<ModerationError>>`, y `CreateCommunityHandler` traduce `Unavailable` a la hoja `DependencyUnavailable` y un `Rejected` a la hoja `ContentRejected` |
 | Falla técnica en un adaptador | `?` convierte cualquier `E: Error` en `Fault` (`impl From<E> for Fault`) |
 | No encontrado | `find_*` devuelve `Option`; el handler decide si es `NotFound` o `Conflict` |
-| Invariante roto / bug | `panic!` o `.expect("invariante: …")`. **`unwrap` está prohibido** (clippy `unwrap_used = "deny"`): no dice qué invariante se rompió. |
+| Invariante roto / bug | `panic!` o `.expect("invariante: …")`. **`unwrap` está prohibido** (clippy `unwrap_used = "deny"`): no dice qué invariante se rompió. `todo!` y `unimplemented!` también (clippy `todo` y `unimplemented` en deny), **incluso en los tests**: clippy no trae `allow-todo-in-tests`, y un test con `todo!` tampoco está terminado. `dbg!` está prohibido fuera de los tests (`dbg_macro = "deny"`, `allow-dbg-in-tests` en `clippy.toml`: exime las funciones `#[test]` y los módulos `#[cfg(test)]`, no los helpers de `tests/*.rs`). |
 | Borde (ERR-4) | `match` exhaustivo, sin brazo comodín (tampoco sobre `Field`): `Expected(e)` → helper por hoja que devuelve `edge_http::Problem` con su `code`; `Unexpected(f)` → `edge_http::unexpected(&f, reporter)`, que reporta y devuelve el 500 genérico como `UnexpectedProblem`: solo admite `.with_code(…)` (el contexto que conserva `code` en el 500, `codes::INTERNAL_ERROR`), nunca un detalle, y solo `unexpected` lo construye, así que no hay 500 sin reporte; después, `.into_response()`; `panic!` → `CatchPanicLayer` |
 | Código estable para clientes | `Problem::conflict(…).with_code("COMMUNITIES_SLUG_ALREADY_EXISTS")`. Los códigos viven en `{ctx}-api/src/codes.rs`: son vocabulario de transporte |
 
@@ -323,7 +323,9 @@ batería.
 2. Invoca la macro en `testing.rs`, contra el doble, y ve los casos en rojo.
 3. Implementa el doble hasta que pasen. Después, cada adaptador invoca la macro en su archivo.
 
-- En crates de test de integración, `#![allow(clippy::unwrap_used)]` al inicio del archivo.
+- En crates de test de integración, `#![allow(clippy::unwrap_used)]` al inicio del archivo. Lo
+  mismo con `clippy::dbg_macro` si un helper (una función sin `#[test]`) usa `dbg!`:
+  `allow-dbg-in-tests` solo exime las funciones `#[test]` y los módulos `#[cfg(test)]`.
 
 **Puerto todavía síncrono (adopción).** En una adopción, un puerto puede seguir devolviendo
 `Result<T, Fault>` sin `BoxFuture` hasta su *rebanada de asincronía*: la rebanada del plan de
@@ -394,7 +396,7 @@ cada invocación.
 | ERR-1 en `application` tampoco: las hojas de `errors.rs`, los `*Error` de `commands/` y `queries/` (`{Verb}{Noun}Error`), y los errores de los puertos (los `*Error` de `ports/` y todo `E` de un `Failure<E>` en `ports/`). El `impl` se busca en cualquier archivo del crate, y uno generado por macro sobre `$tipo` cuenta | `tests/errors.rs::err_1_application_errors_do_not_implement_std_error` (`syn`) | `cargo test` |
 | ERR-4 el núcleo no escribe en la salida: `domain` y `application` no invocan `println!`, `eprintln!`, `print!`, `eprint!` ni `dbg!` (también con ruta `std::…!`, dentro de otra macro o de un `macro_rules!`). Exento lo que exige `test`: `#[cfg(test)]`, `#[cfg(all(test, …))]`, `#![cfg(test)]` y los archivos de un `#[cfg(test)] mod x;`. `testing` (`cfg(any(test, feature = "testing"))`) no está exento. Los crates de logging ya los impide `hex_2_core_*` | `tests/output.rs::err_4_*` (`syn` + tokens) | `cargo test` |
 | ERR-4 el `fold` de un adaptador driving nombra cada variante de los enums de `application` y del kernel (el contrato, `Field`, `Failure`). Un comodín (`_`, una variable, `..`) cuenta en la posición donde otro brazo del mismo `match` nombra un enum, también anidado (`Err(_)`, `Failure::Expected(_)`, `Field::Card(_)`), dentro de campos de struct, referencias, paréntesis y tuplas. Un `if let`, `let … else` o `matches!` sobre uno de esos enums también cuenta. Límites: el enum se reconoce por nombre (uno de `api` con el mismo nombre se tomaría por contrato); `Hoja(_)` solo, sin otro brazo que nombre su contenido, no cuenta; no mira `#[cfg(test)]` ni un `match` sobre texto | `tests/errors.rs::err_4_driving_folds_*` (`syn`) | `cargo test` | `tests/errors.rs::err_4_driving_folds_*` (`syn`) | `cargo test` |
-| `unwrap` prohibido; `unsafe` prohibido | `[workspace.lints]` | `cargo clippy -D warnings` |
+| `unwrap` prohibido; `unsafe` prohibido; `todo!` y `unimplemented!` prohibidos, también en los tests; `dbg!` prohibido fuera de los tests | `[workspace.lints]` y `clippy.toml` | `cargo clippy -D warnings` |
 | HEX-1…6, HEX-7 (nombres), HEX-8, ERR-1, ERR-4 mientras el agente edita | Hook `PostToolUse` de craft-backend: `rustfmt` + `cargo test -p architecture` | cada edición de `.rs`/`Cargo.toml` (~1 s) |
 | Todo lo anterior antes de cerrar | Hook `Stop` de craft-backend: `clippy --no-deps -D warnings` sobre los crates de la arquitectura + `cargo test --workspace` | al terminar, si hay cambios Rust sin commit |
 | TDD-2 / ERR-3 el doble y los adaptadores cumplen el mismo contrato del puerto | Batería de contrato (`application::testing::contracts`) | `cargo test` |

@@ -44,3 +44,10 @@ unsafe_code = "forbid"
 # Árbol B: `panic!`/`expect("invariante: …")` solo para invariantes rotos.
 # `unwrap` no dice cuál invariante se rompió.
 unwrap_used = "deny"
+# Código sin terminar (RS-2) y trazas de depuración (ERR-4: el núcleo no
+# registra). `dbg!` se admite en los tests (`clippy.toml`); `todo!` y
+# `unimplemented!` no: clippy no trae `allow-todo-in-tests`, y un test con
+# `todo!` tampoco está terminado.
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"

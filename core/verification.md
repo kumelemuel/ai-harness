@@ -94,6 +94,8 @@ cambiaron de mecanismo.
 | RS-1 | Un crate por capa; Cargo hace cumplir las dependencias | `test` | `tests/dependencies.rs::hex_1_dependencies_point_inward` |
 | RS-1 | Las dependencias de cada miembro heredan del workspace (`workspace = true`) | `test` | `tests/dependencies.rs::rs_1_dependencies_inherit_from_the_workspace` |
 | RS-2 | `unwrap` prohibido | `herramienta` | Clippy, `unwrap_used = "deny"` en `[workspace.lints]` |
+| RS-2 | Sin código sin terminar (`todo!`, `unimplemented!`), también en los tests | `herramienta` | Clippy, `todo` y `unimplemented` en `deny` en `[workspace.lints]` |
+| RS-2 | Sin código de depuración (`dbg!`) fuera de los tests | `herramienta` | Clippy, `dbg_macro = "deny"` en `[workspace.lints]` y `allow-dbg-in-tests` en `clippy.toml` |
 | RS-2 | Un `expect` de producción nombra el invariante (`"invariante:"`, o `"pendiente:"` transitorio de TDD-1) | `test` | `tests/output.rs::rs_2_expect_names_the_invariant`, `tests/output.rs::expects::a_message_without_the_prefix_is_found` |
 | RS-2 | `panic!` y `expect` solo para invariantes rotos (que el invariante lo sea), y ningún `"pendiente:"` al final del rango | `revisor:architecture-reviewer` | Prioridad 6 del revisor |
 | RS-3 | Puertos async con `BoxFuture`, sin `async-trait` en el núcleo | `test` | `tests/dependencies.rs::hex_2_core_depends_only_on_std_and_the_kernel` |
