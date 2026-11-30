@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.0-rc.4.7 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.7, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **`rs_3_ports_return_box_future_with_a_single_lifetime`** (RS-3): cada método
+  de un puerto (`application/ports/{inbound,outbound}`, también en legacy y en
+  módulos en línea) devuelve `BoxFuture`, sin `async fn`, con `&self`. Con
+  argumentos prestados, un único lifetime en `&'a self`, en cada `&'a T` y en
+  el future. Antes lo garantizaban el revisor y el compilador, que acepta
+  lifetimes distintos. Un puerto todavía síncrono de una adopción ahora tiene
+  su entrada en la línea base. En kumenity: 16 métodos, sin entradas nuevas.
+
+### Filas que cambiaron de mecanismo
+- RS-3 (forma de los puertos): de revisor a test.
+
 ## 1.0.0-rc.4.6 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.6, `craft-web` 1.0.0-rc.1 (sin cambios).
