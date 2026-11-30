@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.4.11 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.11, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **El control de `Stop` corre arquitectura primero** (VER-1): `cargo test -p
+  architecture` y clippy, reportados juntos; los tests del workspace, solo con
+  los dos en verde. Antes un fallo de clippy escondía uno de arquitectura
+  durante todo el turno, porque el control bloquea una vez. Los pasos comparten
+  un presupuesto de 840 s y un tiempo agotado bloquea en lugar de pasar. La
+  salida de "rojo intencional" se ofrece solo si fallaron los tests del
+  workspace; la skill `tdd` lo dice.
+
 ## 1.0.0-rc.4.10 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.10, `craft-web` 1.0.0-rc.1 (sin cambios).
