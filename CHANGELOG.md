@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0-rc.4.3 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.3, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Separar un contexto legacy en crates** (README del stack, RS-1): los
+  helpers `#[cfg(test)]` del dominio que usan los tests de application dejan de
+  compilar al separar. La guía pide pasarlos antes de mover, en el lugar, a
+  `#[cfg(any(test, feature = "testing"))]` con la feature en domain, que
+  application activa en sus `[dev-dependencies]`. Ejemplo verificado sobre una
+  copia de la plantilla.
+
+### Corregido
+- **Un crate copiado antes de usarlo** (README del stack): entra en `members`,
+  y en `[workspace.dependencies]` recién con su primer dependiente. Si no, cargo
+  nightly avisa `unused workspace dependency`. La plantilla tenía el mismo
+  aviso con `infrastructure-system`, y lo pierde. Además, el commit de una copia
+  reformateada por el `rustfmt.toml` del proyecto lo dice.
+
 ## 1.0.0-rc.4.2 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.2, `craft-web` 1.0.0-rc.1 (sin cambios).
