@@ -83,7 +83,7 @@ Ejemplo: al crear una comunidad, el caso de uso le pide a un `ModerationGateway`
 
 **Violaciones típicas.** Un `if (error) return 404` dentro del handler. Un `_ => INVALID_REQUEST` en el `fold` para un campo que el borde no conoce. Mensajes de excepción con el payload del request. Un handler que invoca el `FaultReporter`, o que registra un resultado de negocio con un logger en lugar de un puerto.
 
-**Verificación.** Test de arquitectura: el núcleo no importa tipos de transporte ni de logging, y fuera de los tests no escribe en la salida estándar ni de error con las primitivas del lenguaje. Otro test lee los `fold` de los adaptadores *driving*: un `match` sobre un tipo cerrado de `application` o del kernel no tiene brazo comodín.
+**Verificación.** Test de arquitectura: el núcleo no importa tipos de transporte ni de logging, y fuera de los tests no escribe en la salida estándar ni de error con las primitivas del lenguaje; los adaptadores *driving* y el borde compartido tampoco, porque el árbol B lo registra el `FaultReporter`. Otro test lee los `fold` de los adaptadores *driving*: un `match` sobre un tipo cerrado de `application` o del kernel no tiene brazo comodín.
 
 ---
 
