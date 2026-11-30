@@ -40,6 +40,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 
 if sys.version_info < (3, 11):
     # Entorno incompleto: avisar sin bloquear al agente (como con FileNotFoundError).
@@ -55,6 +56,8 @@ import tomllib
 from pathlib import Path
 
 ARCH_PACKAGE = "architecture"
+# Presupuesto del control de Stop, por debajo del timeout del hook (hooks.json).
+STOP_BUDGET_SECONDS = 840
 DEFAULT_EDITION = "2024"
 MAX_FEEDBACK_LINES = 60
 
@@ -378,37 +381,69 @@ def stop(payload: dict) -> int:
     # Primero arquitectura (solo compila tools/architecture: segundos) y clippy,
     # reportados juntos: el control bloquea una sola vez por turno, y un fallo
     # de clippy no debe esconder uno de arquitectura. Los tests del workspace,
-    # solo con los dos en verde.
+    # solo con los dos en verde. Todo dentro de un presupuesto menor que el
+    # timeout del hook en hooks.json (900 s): un hook que muere no bloquea.
+    deadline = time.monotonic() + STOP_BUDGET_SECONDS
     first = [
         ("arquitectura", ["cargo", "test", "--quiet", "-p", ARCH_PACKAGE, "--no-fail-fast"]),
         ("clippy", ["cargo", "clippy", "--quiet", "--no-deps", "--all-targets", *packages, "--", "-D", "warnings"]),
     ]
-    failures = []
+    failures: list[tuple[str, list[str], str]] = []
     for name, command in first:
-        result = run(command, root, timeout=420)
-        if result.returncode != 0:
-            failures.append((name, command, result.stdout + result.stderr))
+        failures.extend(stop_step(name, command, root, deadline))
     if not failures:
         command = ["cargo", "test", "--quiet", "--workspace", "--no-fail-fast"]
-        result = run(command, root, timeout=420)
-        if result.returncode != 0:
-            failures.append(("tests", command, result.stdout + result.stderr))
+        failures.extend(stop_step("tests", command, root, deadline))
     if not failures:
         return 0
-    detail = "\n\n".join(
-        f"`{' '.join(command)}` falla ({name}):\n\n{violations(output) or tail(output)}"
-        for name, command, output in failures
-    )
+    detail = "\n\n".join(stop_detail(name, command, output) for name, command, output in failures)
+    failed = {name for name, _, _ in failures}
+    if "tests" in failed:
+        advice = (
+            "Si el fallo lo causó tu cambio, corrígelo antes de terminar (VER-1). "
+            "Si el rojo es intencional (fase roja de TDD) o crees que el test está mal, "
+            "no lo modifiques: explica el estado y por qué, y termina."
+        )
+    else:
+        advice = (
+            "Los tests del workspace no corrieron: corren solo con arquitectura y clippy "
+            "en verde. Un fallo de arquitectura o de clippy nunca es un rojo intencional "
+            "(en la fase roja, un stub que clippy rechaza se escribe para que pase, p. ej. "
+            "`_x`): corrígelo, y corre tú el test para ver su rojo. No modifiques "
+            "tools/architecture para que pase."
+        )
     return feedback(
-        f"Antes de terminar:\n\n{detail}\n\n"
-        "Si el fallo lo causó tu cambio, corrígelo antes de terminar (VER-1). "
-        "Un fallo de los tests de tools/architecture nunca es un rojo intencional: "
-        "corrígelo. "
-        "Si el rojo es intencional (fase roja de TDD) o crees que el test está mal, "
-        "no lo modifiques: explica el estado y por qué, y termina. Este control "
-        "bloquea una sola vez por turno (TDD-1)."
+        f"Antes de terminar:\n\n{detail}\n\n{advice} "
+        "Este control bloquea una sola vez por turno (TDD-1)."
     )
-    return 0
+
+
+def stop_step(
+    name: str, command: list[str], root: Path, deadline: float
+) -> list[tuple[str, list[str], str]]:
+    """Corre un paso del Stop con lo que queda del presupuesto. Un tiempo agotado
+    es un fallo más del reporte, no un verde."""
+    remaining = int(deadline - time.monotonic())
+    if remaining <= 0:
+        return [(name, command, "excedió el tiempo límite del control de Stop")]
+    try:
+        result = run(command, root, timeout=remaining)
+    except subprocess.TimeoutExpired:
+        return [(name, command, "excedió el tiempo límite del control de Stop")]
+    if result.returncode == 0:
+        return []
+    return [(name, command, result.stdout + result.stderr)]
+
+
+def stop_detail(name: str, command: list[str], output: str) -> str:
+    found = violations(output)
+    if name == "arquitectura" and not found and "tiempo límite" not in output:
+        return (
+            "No se pudieron ejecutar los tests de arquitectura (no compilan o no "
+            "corrieron). No modifiques tools/architecture para que pase:\n\n"
+            + tail(output)
+        )
+    return f"`{' '.join(command)}` falla ({name}):\n\n{found or tail(output)}"
 
 
 def main() -> int:
