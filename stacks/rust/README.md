@@ -196,6 +196,49 @@ fn save<'a>(&'a self, c: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
 Costo: una asignación por llamada. Si un día se vuelve relevante, se puede pasar a
 genéricos en los caminos calientes sin cambiar los principios.
 
+### Adaptador bloqueante
+
+Un adaptador que hace trabajo bloqueante o de CPU (un hasher como Argon2, un driver síncrono)
+no lo hace en el executor: lo pasa a `tokio::task::spawn_blocking` dentro de su `BoxFuture`.
+`spawn_blocking` pide `'static`, así que se clona lo prestado, y su `JoinError` (la tarea entró
+en pánico o se canceló) es un `Fault`. El crate del adaptador depende de `tokio`
+(infraestructura, nunca el núcleo):
+
+```rust
+// contexts/iam/infrastructure/src/argon2_password_hashing.rs
+impl PasswordHashingService for Argon2PasswordHashingAdapter {
+    fn hash<'a>(&'a self, password: &'a str) -> BoxFuture<'a, Result<PasswordHash, Fault>> {
+        let (password, params) = (password.to_owned(), self.params.clone());
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || hash_with(&params, &password))
+                .await
+                .map_err(|error| Fault::new(format!("argon2: tarea bloqueante: {error}")))?
+        })
+    }
+}
+```
+
+Su batería no corre con `run: block_on`: sin runtime, `spawn_blocking` entra en pánico. Corre
+con un runtime de tokio real, en los tests del adaptador:
+
+```rust
+fn on_tokio<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("invariante: el runtime de tokio de los tests arranca")
+        .block_on(future)
+}
+
+iam_application::password_hashing_service_contract! {
+    new_adapter: Argon2PasswordHashingAdapter::for_tests(),
+    run: on_tokio,
+}
+```
+
+La plantilla lo compila en `contexts/communities/infrastructure/tests/blocking_adapter.rs`, con
+el adaptador en memoria como trabajo bloqueante: la batería de `CommunityRepository` corre con
+`run: on_tokio`, y un test fija que con `block_on` entra en pánico.
+
 ---
 
 ## Tests por capa (TDD-2)

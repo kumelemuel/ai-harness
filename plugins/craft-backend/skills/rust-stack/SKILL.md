@@ -37,6 +37,9 @@ modificar algo** (las que no estén cargadas): esta skill no repite sus reglas.
   ```
   Puertos entrantes con argumento por valor: `fn execute(&self, command: C) -> BoxFuture<'_, …>`.
   Implementación: `Box::pin(async move { … })`, o `Box::pin(ready(x))` si es síncrona.
+  Trabajo bloqueante o de CPU (un hasher, un driver síncrono): `spawn_blocking`
+  dentro del future, con el `JoinError` como `Fault`, y su batería con `run:` sobre
+  un runtime de tokio real (ver "Adaptador bloqueante" en `references/rust.md`).
   En una adopción con el puerto todavía síncrono (desviación de RS-3 registrada
   en el inventario y en `baseline.txt` por
   `rs_3_ports_return_box_future_with_a_single_lifetime`), su batería de contrato ya nace con `async fn` y la macro
