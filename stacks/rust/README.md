@@ -458,7 +458,71 @@ proyecto nuevo, copiar un archivo tal cual da un archivo idéntico. Si el
 proyecto ya tiene su `rustfmt.toml` (por ejemplo, con opciones de nightly como
 `imports_granularity`), se conserva el del proyecto: después de copiar, `cargo
 fmt` deja la copia distinta solo en formato (orden y agrupación de `use`), no en
-contenido. Al comparar con la plantilla, se compara después de `cargo fmt`.
+contenido. Al comparar con la plantilla, se compara después de `cargo fmt`, y
+el commit de la copia lo dice ("copiado de `<tag>`, reformateado por el
+`rustfmt.toml` del proyecto").
+
+### Copiar un crate antes de usarlo
+
+Un crate de la plantilla que se copia antes de que lo use otro (por ejemplo,
+`edge/http` antes de que un contexto tenga su crate `api`) entra en los
+`members` del workspace, pero **no** en `[workspace.dependencies]`: ahí cargo
+nightly avisa `unused workspace dependency` (el lint
+`cargo::unused_workspace_dependencies`, en `warn` por defecto). No lo apaga
+`-D warnings`, que es de rustc, así que el CI no falla, pero el aviso sale en
+cada build. Su línea en `[workspace.dependencies]` llega en el mismo commit que
+su primer dependiente. Mientras tanto se compila y se testea igual, como
+miembro. La plantilla lo aplica a `infrastructure-system`: `SystemClockAdapter`
+todavía no tiene dependiente.
+
+### Separar un contexto legacy en crates por capa
+
+En un crate legacy, los tests de application pueden usar helpers del dominio
+marcados `#[cfg(test)]` y `pub(crate)` (constructores de entidades en un estado
+dado, por ejemplo). Al separar `{ctx}-domain` de `{ctx}-application` dejan de
+compilar: `cfg(test)` solo vale dentro del crate que se testea, y `pub(crate)`
+no cruza crates. Se resuelve **antes de mover, en el lugar**, en un commit
+propio, para que el commit del movimiento siga sin cambios de contenido:
+
+```rust
+// contexts/iam/src/domain/account_factory.rs (legacy), antes de mover
+#[cfg(any(test, feature = "testing"))]
+impl AccountFactory {
+    /// Solo para tests: una cuenta ya confirmada.
+    pub fn dummy_account() -> Account { … }
+}
+```
+
+```toml
+# contexts/iam/Cargo.toml (legacy): la feature existe desde ya
+[features]
+testing = []
+```
+
+Al separar, la feature pasa a `{ctx}-domain` y `{ctx}-application` la activa
+solo en sus tests, como `{ctx}-infrastructure` activa hoy la `testing` de
+`{ctx}-application` (la de los dobles y las baterías):
+
+```toml
+# contexts/iam/domain/Cargo.toml
+[features]
+testing = []
+
+# contexts/iam/application/Cargo.toml
+[dependencies]
+iam-domain.workspace = true
+
+[dev-dependencies]
+iam-domain = { workspace = true, features = ["testing"] }
+```
+
+En producción el helper no se compila. Si el helper solo encadena la API
+pública del dominio (`Account::create` y luego `confirm`), la otra forma es la
+de la plantilla: los tests de application construyen las entidades con esa API,
+o con un helper en `{ctx}-application::testing`, y el dominio no necesita la
+feature. Si el helper construye un estado que la API pública no alcanza en un
+paso (o que obligaría a exponer un constructor de más), la feature del dominio
+es la forma.
 
 ### Trinquete: `tools/architecture/baseline.txt`
 

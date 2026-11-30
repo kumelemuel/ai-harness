@@ -20,7 +20,8 @@ iam-infrastructure = { path = "contexts/iam/infrastructure" }
 iam-api = { path = "contexts/iam/api" }
 edge-http = { path = "edge/http" }
 infrastructure-stderr = { path = "infrastructure/stderr" }
-infrastructure-system = { path = "infrastructure/system" }
+# `infrastructure-system` es miembro, pero entra aquí con su primer dependiente
+# (README del stack, "Copiar un crate antes de usarlo").
 infrastructure-uuid = { path = "infrastructure/uuid" }
 
 # Externos (solo los usan los anillos exteriores; ver tools/architecture)
