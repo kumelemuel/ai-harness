@@ -10,6 +10,10 @@ Lo cerrado de [`../harness-adoption.md`](../harness-adoption.md), movido sin
 cambios. Los números de sección son los del documento vivo. Los costos están en
 [`costs.md`](costs.md); el detalle de las rebanadas hechas, en `archive/`.
 
+## Cabecera y prioridades: lo resuelto
+
+- **<ID>:** <qué se resolvió> (<commit o PR>).
+
 ## 1. Resumen
 
 Foto de la auditoría inicial. Los conteos de hoy están en la cabecera del

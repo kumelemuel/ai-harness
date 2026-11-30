@@ -20,7 +20,7 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
     pasa a `harness-adoption/archive/`.
 
   Una sesión lee el documento vivo y el archivo de su rebanada, nunca el
-  archivo entero: así la lectura no crece con la adopción. **Lo cerrado sale
+  `archive.md` entero: así la lectura no crece con la adopción. **Lo cerrado sale
   del documento vivo en el mismo PR que lo cierra.** Si el proyecto tiene un
   documento único de una versión anterior, pártelo así en un PR de solo
   documentación antes de la rebanada siguiente.
@@ -31,7 +31,7 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
 ## 1. Empezar (una vez)
 
 1. Auditoría completa con `craft-backend:architecture-reviewer`, en solo
-   lectura. Dile en el encargo que el alcance es el repo entero, no un diff. Copia la plantilla (`references/adoption/` a `docs/`) y llena §1 a §4: un ID estable por hallazgo
+   lectura. Dile en el encargo que el alcance es el repo entero, no un diff. Copia la plantilla (`references/adoption/` a `docs/`) y llena §2 y §4 del documento vivo, y §1 y §3 en `archive.md`: un ID estable por hallazgo
    (`HEX-1.3`), con `archivo:línea` verificado.
 2. **Red de seguridad.** Identifica los tests que fijan el contrato externo
    (HTTP u otro). Si no hay, la primera rebanada los escribe, antes de
@@ -59,8 +59,7 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
    propio (`.claude/commands/`). Lo que no esté, pregúntalo.
 6. Escribe el plan (§5): rebanadas chicas, orden por dependencias, puntos de
    replanificación, y qué decisiones son del usuario (§5.7). Una línea por
-   rebanada en el índice de §5.3 y su detalle en `slices/R<n>.md`. La foto de
-   la auditoría (§1, §3) va directo a `archive.md`. Por defecto,
+   rebanada en el índice de §5.3 y su detalle en `slices/R<n>.md`. Por defecto,
    **corregir en el lugar antes de mover**: el trinquete no sigue los
    movimientos.
 
@@ -81,7 +80,7 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
 5. Crea la rama desde `main`.
 
 ### Durante
-- Solo el alcance de la rebanada (§5.3) y las instrucciones del usuario. No
+- Solo el alcance de la rebanada (`slices/R<n>.md`) y las instrucciones del usuario. No
   adelantes trabajo de otras.
 - TDD: cada cambio de comportamiento empieza con un test en rojo, visto antes
   de implementar. En un refactor de arquitectura, borra o baja su entrada de la línea base, confirma que el test falla con esa violación y corrige hasta verde.
@@ -99,14 +98,17 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
 ### Al terminar
 1. El CI local del stack en verde (en Rust: `cargo fmt --check`, `cargo clippy
    --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`).
-2. Actualiza el inventario (`resuelto (<commit>)`), §5.6 y, si cambió un
-   contrato, §5.5. **Lo cerrado sale del documento vivo en este mismo PR:** las
-   filas resueltas o descartadas, las dudas resueltas y las filas hechas de §5.5
-   pasan a `archive.md`. El resultado va en `slices/R<n>.md`, que pasa a
-   `archive/R<n>.md` con `git mv`, y su línea sale del índice de §5.3. Si con eso
-   otra rebanada queda sin dependencias pendientes, su estado pasa a *lista*.
-3. `architecture-reviewer` sobre el diff. Aplica lo de esta rebanada; lo demás
-   se anota en su resultado de §5.3.
+2. `architecture-reviewer` sobre el diff. Aplica lo de esta rebanada; lo demás
+   se anota en `## Resultado` de `slices/R<n>.md`.
+3. Actualiza el inventario (`resuelto (<commit>)`), §5.6 y, si cambió un
+   contrato, §5.5. **Lo cerrado sale del documento vivo en este mismo PR**, a
+   `archive.md`, como dice "Cómo mantener este archivo": filas resueltas o
+   descartadas, dudas resueltas, filas hechas de §5.5, tests de §5.6 que
+   quedaron en cero, el texto completo de las decisiones nuevas y fricciones
+   corregidas. El resultado (commits, rojo visto, revisor) va en
+   `slices/R<n>.md`, que pasa a `archive/R<n>.md` con `git mv`, y su línea
+   sale del índice de §5.3. Si con eso otra rebanada queda sin dependencias
+   pendientes, su estado pasa a *lista*.
 4. Push y PR si el usuario lo pidió o si el "Ritual de rebanada" de §5.1 dice
    que siempre. Si no, deja la rama con sus commits
    y pon el texto del PR en el reporte: resumen, tests nuevos con su rojo,
@@ -126,8 +128,9 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
 En cada punto de replanificación sigue §5.9 de la plantilla. Lo que cambie del
 plan va en un PR de solo documentación antes de la rebanada siguiente, con su
 fila en `costs.md` y el mismo cierre: `Tokens: pendiente` y el pedido del
-`/cost`. Aquí sí se leen `archive.md` y `costs.md` (paso 4 de §5.9), por
-secciones.
+`/cost`. Aquí sí se leen `costs.md` (paso 4 de §5.9) y, por secciones, lo de
+`archive.md` que haga falta para revisar el plan; el detalle del punto hecho se
+escribe en `archive.md` (paso 5).
 
 ## 4. Sincronizar con el harness (`sincronizar <tag>`)
 

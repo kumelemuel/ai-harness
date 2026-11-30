@@ -60,6 +60,8 @@ craft-backend (HEX, ERR, TDD, VER y los del stack) en este repositorio.
 
 1. **<ID>:** <lo que no puede esperar a su rebanada, como un secreto versionado>.
 
+Las ya resueltas pasan a `archive.md` («Cabecera y prioridades: lo resuelto»).
+
 ## 1. Resumen
 
 En [`archive.md`](harness-adoption/archive.md#1-resumen): es la foto de la
@@ -152,6 +154,9 @@ IDs, línea base, rojos, riesgos, contrato, tamaño y resultado) está en
 sus dependencias ya están hechas. Las hechas están en
 `harness-adoption/archive/`.
 
+Si el plan tiene fases, un encabezado `#### Fase <n>: <nombre>` antes de las
+filas de cada una.
+
 | Rebanada | Estado | Depende de | Detalle |
 |---|---|---|---|
 | R1. <Título> | <lista \| pendiente> | <rebanadas> | [`R1.md`](harness-adoption/slices/R1.md) |
@@ -212,7 +217,8 @@ En cada uno, antes de abrir la rebanada siguiente:
 ### 5.10 Sincronizaciones con el harness
 
 Una por PR propio, sin cambios de código (`/craft-backend:adoption sincronizar
-<tag>`). La tabla y el análisis de cada una, en `archive.md`.
+<tag>`). El análisis completo de `compare_baseline.py` va en el PR; la fila
+resumen de cada una, en `archive.md`.
 
 ## 6. Fricciones con el harness
 
