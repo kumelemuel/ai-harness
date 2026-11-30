@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0-rc.4.1 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.1, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **El documento de adopción viene partido de serie** (VER-1): la plantilla pasa
+  a `templates/backend/adoption/`, con el documento vivo, `archive.md`,
+  `costs.md` y un `slices/R<n>.md` por rebanada, que pasa a `archive/` al
+  cerrarla. La sesión lee el vivo y su rebanada, y lo cerrado sale del vivo en
+  el mismo PR. En kumenity, el documento único pasó el límite de lectura (325
+  KB) y cada sesión lo leía por partes.
+- **Cierre con costo** (skill `adoption`): la rebanada, la replanificación y la
+  sincronización registran su fila con `Tokens: pendiente` y terminan pidiendo
+  el `/cost`; la sesión siguiente completa las filas pendientes o pregunta.
+
 ## 1.0.0-rc.4 — 2026-11-26
 
 Plugins: `craft-backend` 1.0.0-rc.4 y `craft-web` 1.0.0-rc.1 (sin cambios).
