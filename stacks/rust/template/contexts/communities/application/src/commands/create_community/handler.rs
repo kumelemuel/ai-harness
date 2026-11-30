@@ -290,6 +290,20 @@ mod tests {
     }
 
     #[test]
+    fn fails_with_unexpected_when_review_content_fails() {
+        let repository = Arc::new(FakeCommunityAdapter::empty());
+        let handler = moderated(&repository, &Arc::new(FakeModerationAdapter::failing()));
+
+        let result = block_on(handler.execute(command("rust-chile", "Rust Chile")));
+
+        assert!(matches!(result, Err(Failure::Unexpected(_))));
+        assert!(
+            repository.saved().is_empty(),
+            "no guarda lo que no se moderó"
+        );
+    }
+
+    #[test]
     fn approved_content_is_moderated_and_saved() {
         let repository = Arc::new(FakeCommunityAdapter::empty());
         let moderation = Arc::new(FakeModerationAdapter::approving());

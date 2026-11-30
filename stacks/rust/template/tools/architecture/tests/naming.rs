@@ -4,6 +4,7 @@ mod common;
 
 use common::{
     CAPABILITIES, Crate, Layer, assert_no_violations, crates, parse, relative, rust_files,
+    snake_case,
 };
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
@@ -202,27 +203,6 @@ fn hex_4_api_depends_on_use_cases_never_on_handlers() {
         &[("archivos de api (src/ y tests/)", scanned)],
         violations,
     );
-}
-
-/// `CreateCommunity` → `create_community`.
-///
-/// Agrupa las siglas: `VerifyHTTPToken` → `verify_http_token`. Corta antes de
-/// una mayúscula que sigue a una minúscula, y antes de la última de una sigla
-/// si la sigue una minúscula.
-fn snake_case(name: &str) -> String {
-    let chars: Vec<char> = name.chars().collect();
-    let mut out = String::new();
-    for (i, &c) in chars.iter().enumerate() {
-        if c.is_uppercase() && i > 0 {
-            let prev = chars[i - 1];
-            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
-            if prev.is_lowercase() || (prev.is_uppercase() && next_lower) {
-                out.push('_');
-            }
-        }
-        out.extend(c.to_lowercase());
-    }
-    out
 }
 
 /// Violaciones de la firma de `execute` de un `{Verb}{Noun}UseCase`:

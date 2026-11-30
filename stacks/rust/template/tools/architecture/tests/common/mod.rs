@@ -790,3 +790,24 @@ pub fn assert_no_violations(
     let report = verdict(dir, id, rule, material, &violations, material_required());
     assert!(report.is_empty(), "\n{rule}\n{report}");
 }
+
+/// `CreateCommunity` → `create_community`.
+///
+/// Agrupa las siglas: `VerifyHTTPToken` → `verify_http_token`. Corta antes de
+/// una mayúscula que sigue a una minúscula, y antes de la última de una sigla
+/// si la sigue una minúscula.
+pub fn snake_case(name: &str) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    let mut out = String::new();
+    for (i, &c) in chars.iter().enumerate() {
+        if c.is_uppercase() && i > 0 {
+            let prev = chars[i - 1];
+            let next_lower = chars.get(i + 1).is_some_and(|n| n.is_lowercase());
+            if prev.is_lowercase() || (prev.is_uppercase() && next_lower) {
+                out.push('_');
+            }
+        }
+        out.extend(c.to_lowercase());
+    }
+    out
+}
