@@ -1,6 +1,6 @@
 //! Hojas de error compartidas del contexto (ERR-2).
 //!
-//! Viven en `application` porque `api` solo ve `application` (HEX-4). Cada
+//! Viven en `application` porque `api` solo ve `application` (HEX-1). Cada
 //! contrato `{Verb}{Noun}Error` declara qué hojas admite con una variante por hoja.
 //!
 //! Lo que una hoja nombra (el campo, el recurso) es un enum cerrado **del caso

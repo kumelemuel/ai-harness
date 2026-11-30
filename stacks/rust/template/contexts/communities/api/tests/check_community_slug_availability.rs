@@ -25,11 +25,16 @@ use tower::ServiceExt;
 type Outcome =
     Result<CheckCommunitySlugAvailabilityResponse, Failure<CheckCommunitySlugAvailabilityError>>;
 
-struct StubCheckCommunitySlugAvailabilityUseCase(fn() -> Outcome);
+/// Registra la consulta que le llega y responde lo que se le dio.
+struct SpyCheckCommunitySlugAvailabilityUseCase {
+    outcome: fn() -> Outcome,
+    received: Mutex<Vec<String>>,
+}
 
-impl CheckCommunitySlugAvailabilityUseCase for StubCheckCommunitySlugAvailabilityUseCase {
-    fn execute(&self, _: CheckCommunitySlugAvailabilityQuery) -> BoxFuture<'_, Outcome> {
-        let outcome = (self.0)();
+impl CheckCommunitySlugAvailabilityUseCase for SpyCheckCommunitySlugAvailabilityUseCase {
+    fn execute(&self, query: CheckCommunitySlugAvailabilityQuery) -> BoxFuture<'_, Outcome> {
+        self.received.lock().unwrap().push(query.slug);
+        let outcome = (self.outcome)();
         Box::pin(async move { outcome })
     }
 }
@@ -55,12 +60,14 @@ impl FaultReporter for SpyFaultReporterAdapter {
     }
 }
 
-async fn get(outcome: fn() -> Outcome) -> (StatusCode, String) {
+async fn get(outcome: fn() -> Outcome) -> (StatusCode, String, Vec<String>) {
+    let use_case = Arc::new(SpyCheckCommunitySlugAvailabilityUseCase {
+        outcome,
+        received: Mutex::new(Vec::new()),
+    });
     let app = CommunitiesApi {
         create_community: Arc::new(StubCreateCommunityUseCase),
-        check_community_slug_availability: Arc::new(StubCheckCommunitySlugAvailabilityUseCase(
-            outcome,
-        )),
+        check_community_slug_availability: use_case.clone(),
         faults: Arc::new(SpyFaultReporterAdapter::default()),
     }
     .protected();
@@ -76,12 +83,13 @@ async fn get(outcome: fn() -> Outcome) -> (StatusCode, String) {
     let response = app.oneshot(request).await.unwrap();
     let status = response.status();
     let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    (status, String::from_utf8(bytes.to_vec()).unwrap())
+    let received = use_case.received.lock().unwrap().clone();
+    (status, String::from_utf8(bytes.to_vec()).unwrap(), received)
 }
 
 #[tokio::test]
 async fn a_taken_slug_returns_200_unavailable() {
-    let (status, body) = get(|| {
+    let (status, body, received) = get(|| {
         Ok(CheckCommunitySlugAvailabilityResponse {
             slug: "rust-chile".into(),
             available: false,
@@ -90,12 +98,18 @@ async fn a_taken_slug_returns_200_unavailable() {
     .await;
 
     assert_eq!(status, StatusCode::OK);
+    assert!(body.contains(r#""slug":"rust-chile""#), "{body}");
     assert!(body.contains(r#""available":false"#), "{body}");
+    assert_eq!(
+        received,
+        ["rust-chile"],
+        "la query string llega al caso de uso"
+    );
 }
 
 #[tokio::test]
 async fn an_invalid_slug_returns_400_with_its_code() {
-    let (status, body) = get(|| {
+    let (status, body, _) = get(|| {
         Err(Failure::expected(Validation {
             field: CheckCommunitySlugAvailabilityField::Slug,
         }))
@@ -111,7 +125,7 @@ async fn an_invalid_slug_returns_400_with_its_code() {
 
 #[tokio::test]
 async fn an_unexpected_failure_returns_500() {
-    let (status, _) = get(|| Err(Failure::Unexpected(Fault::new("db down")))).await;
+    let (status, _, _) = get(|| Err(Failure::Unexpected(Fault::new("db down")))).await;
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
 }

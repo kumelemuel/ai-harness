@@ -13,8 +13,8 @@ pub enum Failure<E> {
     Unexpected,
 }
 
-/// Campo que el dominio rechazó: cerrado, como el `Field` de la plantilla. El
-/// de `Card` lleva su motivo.
+/// Campo que el dominio rechazó: cerrado, como `CreateCommunityField` de la
+/// plantilla. El de `Card` lleva su motivo.
 pub enum Field {
     Amount,
     Card(CardRejection),

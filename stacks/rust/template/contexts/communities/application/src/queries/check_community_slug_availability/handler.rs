@@ -82,6 +82,19 @@ mod tests {
         );
     }
 
+    /// El slug de la respuesta es el normalizado, el que se guardaría.
+    #[test]
+    fn answers_with_the_normalized_slug() {
+        let repository = Arc::new(FakeCommunityAdapter::empty());
+
+        let response = block_on(handler(&repository).execute(query(" Rust-Chile ")));
+
+        assert!(
+            matches!(&response, Ok(r) if r.slug == "rust-chile" && r.available),
+            "{response:?}"
+        );
+    }
+
     /// El mismo hecho que en `CreateCommunity` es `Conflict`, aquí es la
     /// respuesta (ERR-2): no es un error.
     #[test]
