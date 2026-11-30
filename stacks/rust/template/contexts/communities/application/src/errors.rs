@@ -24,13 +24,6 @@ pub struct Conflict<R> {
     pub resource: R,
 }
 
-/// El recurso no existe. "No existe" en un puerto es `None` (ERR-1): el caso de
-/// uso decide que es un error.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotFound<R> {
-    pub resource: R,
-}
-
 /// Un colaborador revisó el contenido y lo rechazó (p. ej. la moderación).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContentRejected<F> {

@@ -13,7 +13,13 @@ use communities_application::commands::create_community::{
 use communities_application::errors::{
     Conflict, ContentRejected, DependencyUnavailable, Validation,
 };
-use communities_application::ports::inbound::CreateCommunityUseCase;
+use communities_application::ports::inbound::{
+    CheckCommunitySlugAvailabilityUseCase, CreateCommunityUseCase,
+};
+use communities_application::queries::check_community_slug_availability::{
+    CheckCommunitySlugAvailabilityError, CheckCommunitySlugAvailabilityQuery,
+    CheckCommunitySlugAvailabilityResponse,
+};
 use edge_http::AuthenticatedAccount;
 use kernel::{BoxFuture, Failure, Fault, FaultReporter};
 use std::sync::{Arc, Mutex};
@@ -27,6 +33,24 @@ impl CreateCommunityUseCase for StubCreateCommunityUseCase {
     fn execute(&self, _: CreateCommunityCommand) -> BoxFuture<'_, Outcome> {
         let outcome = (self.0)();
         Box::pin(async move { outcome })
+    }
+}
+
+/// Esta ruta no consulta slugs: si la llamara, el test fallaría con 500.
+struct StubCheckCommunitySlugAvailabilityUseCase;
+
+impl CheckCommunitySlugAvailabilityUseCase for StubCheckCommunitySlugAvailabilityUseCase {
+    fn execute(
+        &self,
+        _: CheckCommunitySlugAvailabilityQuery,
+    ) -> BoxFuture<
+        '_,
+        Result<
+            CheckCommunitySlugAvailabilityResponse,
+            Failure<CheckCommunitySlugAvailabilityError>,
+        >,
+    > {
+        Box::pin(async { Err(Failure::Unexpected(Fault::new("no se consulta nada aquí"))) })
     }
 }
 
@@ -46,6 +70,7 @@ async fn post(
     let reporter = Arc::new(SpyFaultReporterAdapter::default());
     let app = CommunitiesApi {
         create_community: Arc::new(StubCreateCommunityUseCase(outcome)),
+        check_community_slug_availability: Arc::new(StubCheckCommunitySlugAvailabilityUseCase),
         faults: reporter.clone(),
     }
     .protected();

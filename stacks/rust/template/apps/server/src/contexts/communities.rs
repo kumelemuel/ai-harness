@@ -1,5 +1,6 @@
 use communities_api::CommunitiesApi;
 use communities_application::commands::create_community::CreateCommunityHandler;
+use communities_application::queries::check_community_slug_availability::CheckCommunitySlugAvailabilityHandler;
 use communities_application::subscribers::RecordCommunityHistorySubscriber;
 use communities_infrastructure::{
     InMemoryCommunityAdapter, InMemoryCommunityHistoryAdapter, InProcessCommunityEventAdapter,
@@ -22,7 +23,13 @@ pub fn api(faults: Arc<dyn FaultReporter>) -> CommunitiesApi {
 
     CommunitiesApi {
         create_community: Arc::new(CreateCommunityHandler::new(
-            repository, moderation, ids, events,
+            repository.clone(),
+            moderation,
+            ids,
+            events,
+        )),
+        check_community_slug_availability: Arc::new(CheckCommunitySlugAvailabilityHandler::new(
+            repository,
         )),
         faults,
     }
