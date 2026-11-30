@@ -15,8 +15,9 @@ post-edit  Tras editar un .rs o Cargo.toml en un workspace Rust con
            mensaje lo dice, y el control de Stop vuelve a correrlos si el
            cambio sigue sin commit.
 stop       Antes de que el agente termine, si hay cambios Rust sin commit:
-           clippy -D warnings (solo crates que siguen la arquitectura) +
-           cargo test --workspace. Si fallan, no lo deja terminar.
+           tests de arquitectura y clippy -D warnings (solo crates que siguen
+           la arquitectura), reportados juntos; con los dos en verde, cargo
+           test --workspace. Si algo falla, no lo deja terminar.
 
 Fuera de un workspace con `tools/architecture` no hace nada.
 
@@ -374,25 +375,39 @@ def stop(payload: dict) -> int:
         return 0
 
     packages = [arg for name in architected_packages(root) for arg in ("-p", name)]
-    checks = [
+    # Primero arquitectura (solo compila tools/architecture: segundos) y clippy,
+    # reportados juntos: el control bloquea una sola vez por turno, y un fallo
+    # de clippy no debe esconder uno de arquitectura. Los tests del workspace,
+    # solo con los dos en verde.
+    first = [
+        ("arquitectura", ["cargo", "test", "--quiet", "-p", ARCH_PACKAGE, "--no-fail-fast"]),
         ("clippy", ["cargo", "clippy", "--quiet", "--no-deps", "--all-targets", *packages, "--", "-D", "warnings"]),
-        ("tests", ["cargo", "test", "--quiet", "--workspace", "--no-fail-fast"]),
     ]
-    for name, command in checks:
+    failures = []
+    for name, command in first:
         result = run(command, root, timeout=420)
         if result.returncode != 0:
-            output = result.stdout + result.stderr
-            detail = violations(output) or tail(output)
-            return feedback(
-                f"Antes de terminar: `{' '.join(command)}` falla ({name}).\n\n"
-                f"{detail}\n\n"
-                "Si el fallo lo causó tu cambio, corrígelo antes de terminar (VER-1). "
-                "Un fallo de los tests de tools/architecture nunca es un rojo intencional: "
-                "corrígelo. "
-                "Si el rojo es intencional (fase roja de TDD) o crees que el test está mal, "
-                "no lo modifiques: explica el estado y por qué, y termina. Este control "
-                "bloquea una sola vez por turno (TDD-1)."
-            )
+            failures.append((name, command, result.stdout + result.stderr))
+    if not failures:
+        command = ["cargo", "test", "--quiet", "--workspace", "--no-fail-fast"]
+        result = run(command, root, timeout=420)
+        if result.returncode != 0:
+            failures.append(("tests", command, result.stdout + result.stderr))
+    if not failures:
+        return 0
+    detail = "\n\n".join(
+        f"`{' '.join(command)}` falla ({name}):\n\n{violations(output) or tail(output)}"
+        for name, command, output in failures
+    )
+    return feedback(
+        f"Antes de terminar:\n\n{detail}\n\n"
+        "Si el fallo lo causó tu cambio, corrígelo antes de terminar (VER-1). "
+        "Un fallo de los tests de tools/architecture nunca es un rojo intencional: "
+        "corrígelo. "
+        "Si el rojo es intencional (fase roja de TDD) o crees que el test está mal, "
+        "no lo modifiques: explica el estado y por qué, y termina. Este control "
+        "bloquea una sola vez por turno (TDD-1)."
+    )
     return 0
 
 

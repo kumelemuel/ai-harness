@@ -338,6 +338,47 @@ class Stop(unittest.TestCase):
         code, message = self.run_hook("")
         self.assertEqual((code, message), (0, ""))
 
+    def run_with(self, failing: set[str]) -> tuple[int, str, list[str]]:
+        """Corre el Stop con cambios sin commit; `failing` nombra los pasos que
+        fallan (`architecture`, `clippy`, `tests`). Devuelve también el orden."""
+        calls: list[str] = []
+
+        def fake(cmd: list[str], *args, **kwargs):
+            if cmd[0] == "git":
+                return craft_hooks.subprocess.CompletedProcess(cmd, 0, stdout=" M a.rs\n", stderr="")
+            step = (
+                "clippy" if cmd[1] == "clippy"
+                else "architecture" if "architecture" in cmd
+                else "tests"
+            )
+            calls.append(step)
+            if step in failing:
+                return craft_hooks.subprocess.CompletedProcess(
+                    cmd, 101, stdout=f"  - falla de {step}\n", stderr=""
+                )
+            return craft_hooks.subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+        stderr = io.StringIO()
+        with mock.patch.object(craft_hooks, "run", side_effect=fake), redirect_stderr(stderr):
+            code = craft_hooks.stop({"cwd": self.tmp.name})
+        return code, stderr.getvalue(), calls
+
+    def test_architecture_runs_before_clippy_and_the_tests(self) -> None:
+        _, _, calls = self.run_with(set())
+        self.assertEqual(calls, ["architecture", "clippy", "tests"])
+
+    def test_architecture_and_clippy_failures_are_reported_together(self) -> None:
+        code, message, calls = self.run_with({"architecture", "clippy"})
+        self.assertEqual(code, 2)
+        self.assertIn("falla de architecture", message)
+        self.assertIn("falla de clippy", message)
+        self.assertNotIn("tests", calls, "con arquitectura o clippy en rojo, no corre el resto")
+
+    def test_a_clippy_failure_alone_still_blocks(self) -> None:
+        code, message, _ = self.run_with({"clippy"})
+        self.assertEqual(code, 2)
+        self.assertIn("falla de clippy", message)
+
 
 class SessionStart(unittest.TestCase):
     """Una sesión con `CRAFT_BACKEND_BASELINE_INIT=1` tiene el trinquete abierto: avisa."""
