@@ -239,7 +239,8 @@ genéricos en los caminos calientes sin cambiar los principios.
 
 ### Baterías de contrato
 
-Cada puerto saliente tiene una en `application/src/testing/contracts/{puerto}.rs`. Cada caso
+Cada puerto saliente tiene una en `application/src/testing/contracts/{puerto}.rs`, y cada
+adaptador o doble la corre (`tests/contracts.rs::tdd_2_*`). Cada caso
 es una `pub async fn {caso}<R: Puerto>(new_adapter: impl Fn() -> R)`. La macro
 `{puerto}_contract!` (exportada en la raíz del crate) genera un `#[test]` por caso, dentro de
 un módulo `{puerto}_contract`:
@@ -383,6 +384,7 @@ cada invocación.
 | HEX-3 `domain` no declara puertos: no nombra `BoxFuture`, `Fault` ni `Failure` del kernel (por ruta, por nombre importado o con alias, también dentro de macros; `use kernel::*` falla porque no se puede verificar). El criterio es semántico, no de nombres: un puerto implica E/S | `tests/ports.rs::hex_3_*` (`syn` + tokens) | `cargo test` |
 | HEX-4 `UseCase` de un solo `execute`; implementaciones `*Handler`; `api` nunca nombra un `*Handler` | `tests/naming.rs::hex_4_*` (`syn`) | `cargo test` |
 | TDD-2 dobles de puertos entrantes `{Fake\|Fixed\|Stub\|Spy}{Puerto}`, en código de test de todos los crates | `tests/naming.rs::tdd_2_inbound_doubles_are_named_by_prefix_and_port` (`syn`) | `cargo test` |
+| TDD-2 baterías: cada trait de `application/ports/outbound` (fuera de `dtos/`) tiene `testing/contracts/{puerto}.rs` con `macro_rules! {puerto}_contract`; cada archivo que implementa un puerto saliente (adaptador o doble, en `src/` o `tests/`) invoca `{puerto}_contract!`; cada doble (`Fake`, `Fixed`, `Stub`, `Spy`) de un puerto saliente tiene `failing()`. Que el handler tenga su `fails_with_unexpected_when_…` por llamada lo revisa el revisor | `tests/contracts.rs::tdd_2_*` (`syn`) | `cargo test` |
 | HEX-4 puerto entrante: `*UseCase` con solo `execute`, o `*EventSubscriber` con solo `on`; implementaciones `*Subscriber` (no `*EventSubscriber`) en `application/src/subscribers/`, sin implementar un `UseCase`. El `EventSubscriber` puede recibir el evento de dominio | `tests/naming.rs::hex_4_inbound_ports_are_single_method_use_cases`, `hex_4_event_subscribers_are_named_and_placed`, `hex_4_use_case_contracts_do_not_expose_domain_types` | `cargo test` |
 | HEX-4 `*Workflow`/`*WorkflowError` solo en `application/src/workflows/`, sin implementar un `UseCase`, y `api` nunca los nombra; ERR-1 los cubre también (`impl Error` prohibido) | `tests/naming.rs::hex_4_workflows_are_internal_to_application`, `tests/errors.rs::err_1_application_*` | `cargo test` |
 | HEX-4 el contrato no expone `domain` (tampoco el del kernel: `kernel::domain`, o `shared::domain` en legacy): campos públicos y variantes de `*Command`/`*Query`/`*Response`/`*Error`, firmas de `ports/inbound` y `pub use` del dominio en `application`, con ruta completa o con nombre importado | `tests/naming.rs::hex_4_use_case_contracts_do_not_expose_domain_types` (`syn`). Cargo no basta: `api` puede usar un valor de dominio que le llega por un campo público sin declarar el crate | `cargo test` |

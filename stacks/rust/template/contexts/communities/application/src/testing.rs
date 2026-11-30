@@ -123,9 +123,11 @@ impl CommunityRepository for FakeCommunityAdapter {
 }
 
 /// Doble de `ModerationGateway`: responde según el escenario y registra lo que
-/// se le pidió revisar.
+/// se le pidió revisar. `failing()` responde un `Fault` (árbol B), que no es un
+/// escenario del contrato: el contrato fija lo que el servicio responde.
 pub struct FakeModerationAdapter {
     scenario: Scenario,
+    failing: bool,
     reviewed: Mutex<Vec<String>>,
 }
 
@@ -133,7 +135,16 @@ impl FakeModerationAdapter {
     pub fn new(scenario: Scenario) -> Self {
         Self {
             scenario,
+            failing: false,
             reviewed: Mutex::new(Vec::new()),
+        }
+    }
+
+    /// Simula una falla técnica no declarada (árbol B).
+    pub fn failing() -> Self {
+        Self {
+            failing: true,
+            ..Self::approving()
         }
     }
 
@@ -168,6 +179,7 @@ impl ModerationGateway for FakeModerationAdapter {
             .expect("invariante: fake sin envenenar")
             .push(request.content);
         let result = match self.scenario {
+            _ if self.failing => Err(Failure::Unexpected(Fault::new("fake moderation outage"))),
             Scenario::Approves => Ok(ModerationVerdict::Approved),
             Scenario::Rejects => Ok(ModerationVerdict::Rejected {
                 reason: "fake moderation rejected the content".into(),
