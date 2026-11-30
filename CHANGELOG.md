@@ -12,7 +12,6 @@ Plugins: `craft-backend` 1.0.0-rc.4.4, `craft-web` 1.0.0-rc.1 (sin cambios).
 
 ### Filas que cambiaron de mecanismo
 - RS-2 (código sin terminar): de revisión a herramienta (clippy).
-- ERR-4 (`dbg!` fuera de los tests, fuera del núcleo): de revisión a herramienta (clippy).
 
 ## 1.0.0-rc.4.3 — 2026-11-30
 
