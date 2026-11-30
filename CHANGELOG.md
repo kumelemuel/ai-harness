@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.0.0-rc.4.6 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.6, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **`err_4_driving_adapters_do_not_write_to_output`** (ERR-4): la capa api y
+  `edge/*` (en legacy, `src/infrastructure/http`) no invocan `println!`,
+  `eprintln!`, `print!`, `eprint!` ni `dbg!` fuera de los tests: el árbol B lo
+  registra el `FaultReporter`. En kumenity suma 2 entradas, los dos
+  `unexpected.rs` interinos, que cierra R30.
+
+### Cambiado
+- **`err_4_core_does_not_write_to_output` cubre también el kernel** (ERR-4,
+  HEX-8): un `println!` en `kernel/` pasaba. Su conjunto de material pasa de
+  "archivos de domain y application que compilan sin test" a "archivos del
+  kernel, domain y application que compilan sin test": una exención de
+  `material-exempt.txt` con el texto viejo se renombra. Las claves de la línea
+  base no cambian; en kumenity no suma entradas (`shared/` no escribe).
+
+### Filas que cambiaron de mecanismo
+- ERR-4 (la capa api y el borde no escriben en la salida): de revisor a test.
+- ERR-4 (el kernel no escribe en la salida): de ninguno a test.
+
 ## 1.0.0-rc.4.5 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.5, `craft-web` 1.0.0-rc.1 (sin cambios).
