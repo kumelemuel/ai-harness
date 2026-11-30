@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0-rc.4.8 — 2026-11-30
+
+Plugins: `craft-backend` 1.0.0-rc.4.8, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Baterías y dobles con test** (TDD-2, VER-1): `tests/contracts.rs` exige que
+  cada puerto saliente tenga su batería `{puerto}_contract`, que el crate de
+  cada adaptador o doble la invoque, y que cada doble de un puerto que puede
+  fallar tenga `failing()`. Antes se revisaba a mano en cada rebanada
+  (kumenity R20b). En kumenity: 5 puertos, 11 implementaciones y 6 dobles, sin
+  entradas nuevas.
+- **`FakeModerationAdapter::failing()`** y
+  `fails_with_unexpected_when_review_content_fails` en la plantilla: la regla
+  nueva encontró que la rama del árbol B de la moderación no tenía test.
+
+### Filas que cambiaron de mecanismo
+- TDD-2 (batería por puerto y por implementación): de revisor a test.
+- TDD-2 (`failing()` en los dobles): de revisor a test.
+
 ## 1.0.0-rc.4.7 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.7, `craft-web` 1.0.0-rc.1 (sin cambios).
