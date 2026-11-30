@@ -2,12 +2,15 @@
 //!
 //! HEX-2 impide los crates de logging en `domain` y `application`; este test
 //! cubre lo que el lenguaje trae sin dependencias: las macros de `std` que
-//! escriben en stdout o stderr. El árbol B se registra en el borde, a través
-//! de `FaultReporter`.
+//! escriben en stdout o stderr. El núcleo es el kernel, `domain` y
+//! `application`. El árbol B se registra en el borde, a través de
+//! `FaultReporter`: tampoco escriben la capa api ni `edge/*`
+//! (`err_4_driving_adapters_do_not_write_to_output`). Escribe el adaptador del
+//! reporter (`infrastructure/*`), y el composition root al arrancar.
 
 mod common;
 
-use common::{Layer, assert_no_violations, crates, parse, relative};
+use common::{Crate, Layer, assert_no_violations, crates, crates_at, parse, relative};
 use proc_macro2::{TokenStream, TokenTree};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -152,14 +155,13 @@ fn invocations(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
     }
 }
 
-#[test]
-fn err_4_core_does_not_write_to_output() {
-    let mut violations = Vec::new();
+/// Invocaciones de salida (`println!`, `eprintln!`, `print!`, `eprint!`,
+/// `dbg!`) en `src/` de los crates de `layers`, fuera de lo que compila solo
+/// con `test`: `(archivo:línea, macro)` y los archivos revisados.
+fn output_invocations(all: &[Crate], layers: &[Layer]) -> (Vec<(String, String)>, usize) {
+    let mut found_all = Vec::new();
     let mut checked = 0;
-    for krate in crates()
-        .into_iter()
-        .filter(|c| matches!(c.layer, Layer::Domain | Layer::Application))
-    {
+    for krate in all.iter().filter(|c| layers.contains(&c.layer)) {
         let files = krate.files("src");
         let mut test_files: Vec<PathBuf> = Vec::new();
         let mut per_file = Vec::new();
@@ -188,24 +190,107 @@ fn err_4_core_does_not_write_to_output() {
             invocations(tokens, &mut found);
             for (line, name) in found {
                 if !lines.iter().any(|(a, b)| (*a..=*b).contains(&line)) {
-                    violations.push(format!(
-                        "{}:{line}: `{name}` — el núcleo no escribe en la salida; devolver el \
-                         error (árbol A) o propagarlo como `Fault` (árbol B)",
-                        relative(file)
-                    ));
+                    found_all.push((format!("{}:{line}", relative(file)), name));
                 }
             }
         }
     }
+    (found_all, checked)
+}
+
+/// El núcleo (ERR-4): el kernel también (HEX-8: solo `std`).
+const CORE_LAYERS: &[Layer] = &[Layer::Kernel, Layer::Domain, Layer::Application];
+
+#[test]
+fn err_4_core_does_not_write_to_output() {
+    let (found, checked) = output_invocations(&crates(), CORE_LAYERS);
+    let violations = found
+        .into_iter()
+        .map(|(at, name)| {
+            format!(
+                "{at}: `{name}` — el núcleo no escribe en la salida; devolver el \
+                 error (árbol A) o propagarlo como `Fault` (árbol B)"
+            )
+        })
+        .collect();
     assert_no_violations(
         "err_4_core_does_not_write_to_output",
-        "ERR-4: `domain` y `application` no invocan `println!`, `eprintln!`, `print!`, \
-         `eprint!` ni `dbg!` fuera de `#[cfg(test)]` (el registro ocurre en el borde)",
+        "ERR-4: el kernel, `domain` y `application` no invocan `println!`, `eprintln!`, \
+         `print!`, `eprint!` ni `dbg!` fuera de `#[cfg(test)]` (el registro ocurre en el borde)",
         &[(
-            "archivos de domain y application que compilan sin test",
+            "archivos del kernel, domain y application que compilan sin test",
             checked,
         )],
         violations,
+    );
+}
+
+/// Capas driving: el `fold` de `api` y el borde compartido traducen el árbol B
+/// con `unexpected(&fault, reporter)`; el registro es del `FaultReporter`
+/// (ERR-4), cuyo adaptador vive en `infrastructure/*`, fuera de estas capas.
+const DRIVING_LAYERS: &[Layer] = &[Layer::Api, Layer::Edge];
+
+#[test]
+fn err_4_driving_adapters_do_not_write_to_output() {
+    let (found, checked) = output_invocations(&crates(), DRIVING_LAYERS);
+    let violations = found
+        .into_iter()
+        .map(|(at, name)| {
+            format!(
+                "{at}: `{name}` — la capa api y el borde no escriben en la salida; el árbol B \
+                 se traduce con `unexpected(&fault, reporter)` y lo registra el `FaultReporter`"
+            )
+        })
+        .collect();
+    assert_no_violations(
+        "err_4_driving_adapters_do_not_write_to_output",
+        "ERR-4: `api` y `edge/*` no invocan `println!`, `eprintln!`, `print!`, `eprint!` ni \
+         `dbg!` fuera de `#[cfg(test)]` (el registro es del `FaultReporter`)",
+        &[("archivos de api y edge que compilan sin test", checked)],
+        violations,
+    );
+}
+
+fn legacy_fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy")
+}
+
+#[test]
+fn err_4_core_output_covers_the_kernel() {
+    let (found, _) = output_invocations(&crates_at(&legacy_fixture()), CORE_LAYERS);
+    let found: Vec<String> = found
+        .into_iter()
+        .map(|(at, name)| {
+            let at = at
+                .rsplit("fixtures/legacy/")
+                .next()
+                .unwrap_or(&at)
+                .to_string();
+            format!("{at} {name}")
+        })
+        .collect();
+    assert_eq!(found, ["shared/src/trace.rs:4 println!"]);
+}
+
+#[test]
+fn err_4_driving_output_is_checked_in_legacy_contexts() {
+    let (found, _) = output_invocations(&crates_at(&legacy_fixture()), DRIVING_LAYERS);
+    let found: Vec<String> = found
+        .into_iter()
+        .map(|(at, name)| {
+            let at = at
+                .rsplit("fixtures/legacy/")
+                .next()
+                .unwrap_or(&at)
+                .to_string();
+            format!("{at} {name}")
+        })
+        .collect();
+    // `infrastructure/trace.rs` (Infrastructure) y el `#[cfg(test)]` de
+    // `unexpected.rs` no cuentan.
+    assert_eq!(
+        found,
+        ["contexts/iam/src/infrastructure/http/unexpected.rs:6 eprintln!"]
     );
 }
 
