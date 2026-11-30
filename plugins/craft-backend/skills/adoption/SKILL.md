@@ -155,25 +155,31 @@ excepción a "solo se achica", y por eso tiene su propio procedimiento:
    rebanada está abierta, termina antes.
 2. Comprueba la variable: `echo $CRAFT_BACKEND_BASELINE_INIT` tiene que dar `1`.
    Si no, detente: el usuario reabre con `CRAFT_BACKEND_BASELINE_INIT=1 claude
-   --continue` (exportarla a mitad de sesión no llega al hook).
+   --continue` (exportarla a mitad de sesión no llega al hook). Comprueba
+   también que el plugin instalado es el del `<tag>`: la `version` de
+   `${CLAUDE_SKILL_DIR}/../../.claude-plugin/plugin.json` coincide con el tag
+   (sin la `v`). La plantilla que se copia y se compara es la del plugin
+   instalado; si no coincide, detente y avisa.
 3. Guarda la línea base vigente: `git show main:tools/architecture/baseline.txt
    > /tmp/baseline-old.txt`.
 4. Copia `tools/architecture` del `<tag>` (en Rust, de la plantilla del stack)
-   sin tocar `baseline.txt` ni `material-exempt.txt`, y conserva lo que el proyecto adapta (anótalo en
-   el PR). Vacía las entradas (deja la cabecera nueva) y escribe las que
+   sin tocar las entradas de `baseline.txt` ni las exenciones de
+   `material-exempt.txt` (de los dos sí se copia la cabecera nueva), y conserva
+   lo que el proyecto adapta (anótalo en el PR). Vacía las entradas (deja la cabecera nueva) y escribe las que
    imprimen los tests, como en el paso 4 de "Empezar": el volcado a
    `/tmp/baseline-entries.txt` y después Write, nunca `>>`. No las escribas a
    mano.
-   Si un test falla por una exención de `material-exempt.txt` (el tag renombró
-   el test o el texto del conjunto), detente: propón al usuario la línea
-   renombrada según el CHANGELOG, y él la escribe.
+   Si un test falla por una exención de `material-exempt.txt`: si el tag
+   renombró el test o el texto del conjunto, detente y propón al usuario la
+   línea renombrada según el CHANGELOG (él la escribe); si el test pide
+   borrarla porque el conjunto ya tiene material, bórrala tú y anótalo en el
+   PR.
 5. Con la línea base nueva en verde, corre los tests de arquitectura con
    `ARCH_REQUIRE_MATERIAL=1` (en Rust, `ARCH_REQUIRE_MATERIAL=1 cargo test -p
-   architecture --no-fail-fast`). Una versión nueva puede dejar vacío un
-   conjunto que antes tenía material, o volver innecesaria una exención: el
-   primero necesita una exención nueva (propónla; la escribe el usuario), y la
-   segunda, que la borres. Si el proyecto todavía no activa la variable, anota
-   el resultado en el PR sin cambiar nada.
+   architecture --no-fail-fast`). Una versión nueva puede traer un conjunto que
+   en este proyecto queda vacío: necesita una exención nueva (propónla con su
+   motivo; la escribe el usuario). Si el proyecto todavía no activa la variable
+   en su CI, anota el resultado en el PR sin agregar exenciones.
 6. Compara lo que el proyecto copió de la plantilla fuera de `tools/architecture`
    (en Rust: `kernel/`, `edge/*`, `infrastructure/*`, los lints de
    `[workspace.lints]`, `clippy.toml` y `rustfmt.toml`) con la plantilla del
@@ -195,7 +201,9 @@ excepción a "solo se achica", y por eso tiene su propio procedimiento:
 9. Cada entrada nueva o que sube necesita un ID del inventario (uno existente o
    el siguiente libre de su regla) y una rebanada que la cierre. Actualiza §2,
    §5.6 (y el `slices/R<n>.md` de la rebanada que la cierra) y la fila de §5.10
-   en `archive.md`.
+   en `archive.md`. Lo mismo con cada cambio de la plantilla del paso 6: va al
+   `slices/R<n>.md` de la rebanada que lo adopta o, si todavía no hay una, a una
+   línea nueva del índice de §5.3.
 10. El análisis completo del script y la comparación del paso 6 van en el
     cuerpo del PR. El PR se abre como en las rebanadas: si el usuario lo pidió
     o si el "Ritual de rebanada" de §5.1 dice que siempre.
