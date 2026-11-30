@@ -83,10 +83,20 @@ fn a_module_file_belongs_to_its_layer() {
 /// `infrastructure/http` es Api: no se lee también como Infrastructure.
 #[test]
 fn http_is_read_once_as_api() {
-    assert_eq!(files_of("iam", Layer::Api), ["infrastructure/http/mod.rs"]);
+    assert_eq!(
+        files_of("iam", Layer::Api),
+        [
+            "infrastructure/http/mod.rs",
+            "infrastructure/http/unexpected.rs"
+        ]
+    );
     assert_eq!(
         files_of("iam", Layer::Infrastructure),
-        ["infrastructure/ids.rs", "infrastructure/mod.rs"]
+        [
+            "infrastructure/ids.rs",
+            "infrastructure/mod.rs",
+            "infrastructure/trace.rs"
+        ]
     );
 }
 
