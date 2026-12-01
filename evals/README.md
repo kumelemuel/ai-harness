@@ -393,6 +393,40 @@ usuario. Por corrida: renombrar 3, 5 y 3; buscar por slug 0, 4 y 0.
 sus dos `StubUseCase`. Aclara además que un `Fake` puede exponer lo que
 recibió.
 
+### Candidata 1.0.0-rc.5 (contra 1.0.0-rc.4)
+
+`main` en `1ede68c` (1.0.0-rc.4.11) contra `v1.0.0-rc.4` (`8a2fa95`) con
+`--harness-ref`, 2026-12-01, las dos configuraciones en paralelo kata por kata.
+Sonnet implementa; en la revisión, Haiku en la sesión y el revisor en Opus (su
+`model:`). Entre las dos cambian las skills `adoption`, `tdd`, `error-handling`
+y `rust-stack`, el revisor (RS-2), el hook `Stop` (orden y mensajes) y el
+principio ERR-2. La plantilla sale del clon en las dos: trae
+`CheckCommunitySlugAvailability`, las hojas genéricas, los lints nuevos y el
+adaptador bloqueante, así que los costos no se comparan con rondas anteriores.
+
+| Kata | Configuración | Aceptación | Costo | Turnos | Peticiones |
+|---|---|---|---|---|---|
+| rust-rename-community | main | 3/3 | $1.04 ($1.03–$1.17) | 82 (71–101) | 31 (31–36) |
+| rust-rename-community | control | 3/3 | $1.00 ($0.87–$1.13) | 76 (68–92) | 29 (23–32) |
+| rust-community-by-slug | main | 3/3 | $0.53 ($0.49–$0.56) | 56 (44–59) | 14 (14–18) |
+| rust-community-by-slug | control | 3/3 | $0.59 ($0.53–$0.74) | 58 (57–79) | 18 (12–25) |
+| review-planted-subagent | main | 3/3 | $0.26 ($0.26–$0.34) | 8 | 12 (11–14) |
+| review-planted-subagent | control | 3/3 | $0.26 ($0.25–$0.37) | 3 (3–4) | 9 (8–11) |
+
+- Los rangos se solapan en las tres katas: ningún efecto establecido.
+- El revisor detectó las cuatro violaciones plantadas (HEX-7, ERR-2, RS-2,
+  TDD-1) en las 6 corridas. Un bloqueo del gate de Stop por corrida de revisión
+  en las dos configuraciones: `planted.diff` hace fallar
+  `rs_2_expect_names_the_invariant`, así que la violación de RS-2 ya no la ve
+  solo un revisor (desde rc.3).
+- El renombre cuesta más que en rc.4 en las dos configuraciones ($1.00–$1.04
+  contra $0.76). Las dos comparten la plantilla nueva, que es más grande, pero
+  la diferencia no se atribuye: es otro día y no hay control con la plantilla
+  vieja.
+- La primera ronda (2026-11-30) se cortó entera por el límite semanal de uso
+  (429): 18 corridas inválidas, repetidas con la misma etiqueta. Costo de la
+  ronda válida: $11.42.
+
 ### Candidata 1.0.0-rc.4 (contra 1.0.0-rc.3)
 
 `main` en `ca63d84` (1.0.0-rc.3.8) contra `v1.0.0-rc.3` (`52abe35`) con
