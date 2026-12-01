@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.0.0-rc.5 — 2026-12-01
+
+Plugins: `craft-backend` 1.0.0-rc.5 y `craft-web` 1.0.0-rc.1 (sin cambios).
+
+Candidata a 1.0.0. Cierra las 12 fricciones P3 de §6 de la adopción en
+kumenity-backend-rust y dos decisiones pendientes de rc.4 (1.0.0-rc.4.1 a
+1.0.0-rc.4.11): documento de adopción partido y cierre con `/cost`,
+`sincronizar` según el ritual del proyecto, asimetría de exenciones, regla de
+movimientos, guía de separación legacy, lints de clippy, RS-2 en `panic!` y
+`unreachable!`, ERR-4 en api, borde y kernel, forma de los puertos (RS-3),
+baterías y dobles con test, hojas genéricas con un segundo productor,
+adaptador bloqueante y el Stop con arquitectura primero. Sin cambios de
+contenido respecto de 1.0.0-rc.4.11.
+
+### Cambiado
+- Para sincronizar desde `v1.0.0-rc.4`: tests nuevos
+  `err_4_driving_adapters_do_not_write_to_output`,
+  `rs_2_panics_name_the_invariant`,
+  `rs_3_ports_return_box_future_with_a_single_lifetime` y `tdd_2_*`
+  (`tests/contracts.rs`); el conjunto de material de
+  `err_4_core_does_not_write_to_output` cambia de texto (ver 1.0.0-rc.4.6).
+  Ninguna clave existente cambia.
+
+### Katas
+- `main` (1.0.0-rc.4.11) contra `v1.0.0-rc.4` como control intercalado: 3/3 en
+  las tres katas en las dos configuraciones. Renombre $1.04 frente a $1.00,
+  slug $0.53 frente a $0.59, revisión $0.26 frente a $0.26: rangos solapados
+  en las tres, ningún efecto establecido. El revisor detecta las cuatro
+  violaciones plantadas en las 6 corridas (`evals/README.md`).
+
 ## 1.0.0-rc.4.11 — 2026-11-30
 
 Plugins: `craft-backend` 1.0.0-rc.4.11, `craft-web` 1.0.0-rc.1 (sin cambios).
