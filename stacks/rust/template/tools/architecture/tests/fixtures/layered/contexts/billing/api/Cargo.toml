@@ -1,0 +1,5 @@
+[package]
+name = "billing-api"
+
+[dependencies]
+billing-application.workspace = true

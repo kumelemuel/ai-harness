@@ -1392,6 +1392,23 @@ fn hex_8_capability_adapters_are_shared_infrastructure() {
     );
 }
 
+/// Por capa: la capacidad implementada en `iam-infrastructure` (con alias) es
+/// una violación; la de `infrastructure/clock`, compartida, no.
+#[test]
+fn hex_8_capability_adapters_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, implementations) = capability_violations(&common::crates_at(&fixture));
+
+    assert_eq!(implementations, 2, "{violations:#?}");
+    assert_eq!(violations.len(), 1, "{violations:#?}");
+    assert!(
+        violations[0].contains("implementa `IdGenerator`")
+            && violations[0].contains("en `iam-infrastructure`"),
+        "{violations:#?}"
+    );
+}
+
 /// En legacy, la capa virtual `infrastructure` es de un contexto, y un alias
 /// del import no esconde la capacidad.
 #[test]
@@ -1766,6 +1783,32 @@ fn hex_6_outbound_port_types_live_in_dtos() {
     );
 }
 
+/// Por capa: `iam-api` nombra el crate de dominio y un puerto saliente de
+/// `iam-application`, por `use` y por ruta. El puerto entrante y el módulo de
+/// test no cuentan.
+#[test]
+fn hex_1_driving_adapters_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, _) = driving_import_violations(&common::crates_at(&fixture));
+
+    let shown: Vec<&str> = violations
+        .iter()
+        .filter(|v| v.contains("/contexts/iam/api/"))
+        .map(|v| v.split(": ").nth(1).unwrap_or(v))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "nombra un puerto saliente (`iam_application::ports::outbound::PasswordHashingService`)",
+            "nombra el dominio (`iam_domain::Account`)",
+            "nombra un puerto saliente (`ports::outbound::PasswordHashingService`)",
+            "nombra el dominio (`iam_domain::Account`)",
+        ],
+        "{violations:#?}"
+    );
+}
+
 #[test]
 fn hex_1_driving_adapters_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
@@ -1811,6 +1854,23 @@ fn hex_1_driving_adapters_see_other_legacy_contexts() {
         ],
         "{violations:#?}"
     );
+}
+
+/// Por capa: `HashedPassword` y el alias `Salt`, definidos junto al puerto. El
+/// DTO de `dtos/` y el dominio (`iam_domain::Account`) no cuentan.
+#[test]
+fn hex_6_outbound_port_types_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, ports) = outbound_type_violations(&common::crates_at(&fixture));
+
+    assert_eq!(ports, 1, "{violations:#?}");
+    assert_eq!(violations.len(), 2, "{violations:#?}");
+    assert!(
+        violations[0].contains("`HashedPassword`"),
+        "{violations:#?}"
+    );
+    assert!(violations[1].contains("`Salt`"), "{violations:#?}");
 }
 
 #[test]
@@ -2099,6 +2159,31 @@ fn tdd_2_inbound_doubles_are_named_by_prefix_and_port() {
          {Fake|Fixed|Stub|Spy}{Puerto}, sin `Adapter`: no es un adaptador",
         &[("dobles de puertos entrantes", doubles)],
         violations,
+    );
+}
+
+/// Por capa: el contrato expone el crate de dominio, por el nombre importado y
+/// por la ruta completa, y el dominio del kernel.
+#[test]
+fn hex_4_contracts_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, contracts) = contract_violations(&common::crates_at(&fixture));
+
+    assert_eq!(contracts, 2, "{violations:#?}");
+    let found = |needle: &str| violations.iter().any(|v| v.contains(needle));
+    assert!(
+        found("`RegisterAccountResponse` expone `Account`"),
+        "{violations:#?}"
+    );
+    assert!(found("expone `iam_domain::Account`"), "{violations:#?}");
+    assert!(
+        found("`RegisterAccountUseCase` expone `iam_domain::Account`"),
+        "{violations:#?}"
+    );
+    assert!(
+        found("expone `kernel::domain::VerifiedIdentity`"),
+        "{violations:#?}"
     );
 }
 

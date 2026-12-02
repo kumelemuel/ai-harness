@@ -1,0 +1,5 @@
+[package]
+name = "billing-application"
+
+[dependencies]
+kernel.workspace = true
