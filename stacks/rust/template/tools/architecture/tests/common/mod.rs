@@ -263,8 +263,8 @@ pub fn crates_at(root: &Path) -> Vec<Crate> {
     };
     assert!(
         kernel.join("Cargo.toml").exists(),
-        "no hay {}: sin `kernel/`, el kernel legacy (`shared/`) necesita la feature \
-         `legacy` de tools/architecture",
+        "no hay {}: tools/architecture espera el kernel en `kernel/` (README del stack, \
+         «Contextos legacy»)",
         kernel.join("Cargo.toml").display()
     );
     let mut crates = vec![load(kernel, Layer::Kernel, None)];
@@ -297,8 +297,9 @@ pub fn crates_at(root: &Path) -> Vec<Crate> {
             }
             #[cfg(not(feature = "legacy"))]
             panic!(
-                "contexts/{context} es un contexto legacy (un crate por contexto): \
-                 necesita la feature `legacy` de tools/architecture"
+                "contexts/{context} tiene un Cargo.toml propio (un crate por contexto): \
+                 tools/architecture espera un crate por capa en contexts/{context}/{{capa}} \
+                 (README del stack, «Contextos legacy»)"
             );
         }
         for layer_dir in subdirs(&context_dir) {

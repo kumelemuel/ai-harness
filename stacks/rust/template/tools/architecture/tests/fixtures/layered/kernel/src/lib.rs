@@ -1,3 +1,4 @@
+pub mod shape;
 pub mod trace;
 
 pub struct Fault;

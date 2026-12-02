@@ -7,6 +7,8 @@ members = ["kernel", "infrastructure/*", "contexts/*/*"]
 
 [workspace.dependencies]
 kernel = { path = "kernel" }
+axum = "0.8"
+serde = "1"
 billing-application = { path = "contexts/billing/application" }
 iam-domain = { path = "contexts/iam/domain" }
 iam-application = { path = "contexts/iam/application" }

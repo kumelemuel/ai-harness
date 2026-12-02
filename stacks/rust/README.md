@@ -681,8 +681,10 @@ se migra. `tools/architecture` trae un modo legacy, en
   - lo que lleva `#[cfg(feature = "legacy")]` (los tests sobre esos fixtures, el
     campo `Crate::legacy`), y los `#[cfg(not(feature = "legacy"))]` quedan sin
     atributo;
-  - las ramas marcadas `legacy:` que preguntan `is_legacy()`, y el método
-    (`grep -rn 'legacy'`).
+  - cada uso de `is_legacy()` (todos llevan un comentario `legacy:`): se
+    reemplaza por `false` y se simplifica la rama; después, el método
+    (`grep -rn 'legacy'` no debe dejar nada fuera de los comentarios que
+    nombran este README).
 
   Antes de borrar, `cargo test -p architecture --no-default-features` muestra
   el resultado: sin la feature, `is_legacy()` es siempre `false` y esas ramas

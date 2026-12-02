@@ -9,10 +9,11 @@ Plugins: `craft-backend` 1.0.0-rc.5.2, `craft-web` 1.0.0-rc.1 (sin cambios).
   RS-1): vive en `tests/common/legacy.rs`, detrás de la feature `legacy`
   (activa por defecto), y el README dice todo lo que se borra al terminar,
   también `tests/fixtures/mixed/`. Antes, borrar lo marcado `legacy:` dejaba
-  sin un test que probara que detectan a ocho detectores: los seis de la
-  propuesta (ERR-4 folds, HEX-1, HEX-3, HEX-4 contratos, HEX-6, HEX-8) y las
-  dos reglas de salida de ERR-4, que tampoco tenían caso fuera de legacy
-  (kumenity, propuesta P4-9).
+  sin un test que probara que detectan a diez detectores: los seis de la
+  propuesta (ERR-4 folds, HEX-1, HEX-3, HEX-4 contratos, HEX-6, HEX-8), las
+  dos reglas de salida de ERR-4, HEX-2 en los imports de application y del
+  kernel, y HEX-4 en las firmas (un tipo fuera de la carpeta de su caso de
+  uso), que no tenían caso fuera de legacy (kumenity, propuesta P4-9).
 
 ### Agregado
 - **Fixture `tests/fixtures/layered/`**, un workspace por capas sin nada

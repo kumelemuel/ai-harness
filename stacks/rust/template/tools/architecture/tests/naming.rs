@@ -572,6 +572,39 @@ fn hex_4_a_unit_response_is_one_violation() {
     }
 }
 
+/// Por capa: `RegisterAccountUseCase` no recibe un `Command` y su respuesta
+/// está en `commands/register/`, no en la carpeta de su caso de uso.
+#[test]
+fn hex_4_use_case_signatures_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+    let iam: Vec<Crate> = common::crates_at(&fixture)
+        .into_iter()
+        .filter(|c| c.context.as_deref() == Some("iam"))
+        .collect();
+
+    let (violations, use_cases) = signature_violations(&iam);
+
+    assert_eq!(use_cases, 1, "{violations:#?}");
+    let shown: Vec<&str> = violations
+        .iter()
+        .map(|v| v.split_once(".rs:").map_or(v.as_str(), |(_, rest)| rest))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "2: `RegisterAccountUseCase::execute` recibe 0 argumentos además de `&self`: uno \
+             solo, `RegisterAccountCommand` o `RegisterAccountQuery`",
+            "2: `RegisterAccountUseCase::execute` no devuelve un `Result`: devuelve \
+             `Result<RegisterAccountResponse, Failure<RegisterAccountError>>`",
+            "1: `RegisterAccountCommand` o `RegisterAccountQuery` no está definido en \
+             commands/register_account/ o queries/register_account/",
+            "1: `RegisterAccountResponse` está en commands/register/: se espera en \
+             commands/register_account/ o queries/register_account/",
+        ],
+        "{violations:#?}"
+    );
+}
+
 /// En legacy, `commands/` es `src/application/commands`.
 #[cfg(feature = "legacy")]
 #[test]
@@ -933,6 +966,8 @@ fn contract_violations(all: &[Crate]) -> (Vec<String>, usize) {
         };
         for path in app.files("src") {
             let syntax = parse(&path);
+            // legacy: `super::` puede llegar a `crate::domain`; por capa, el
+            // dominio es otro crate y basta `None`.
             let module = app
                 .is_legacy()
                 .then(|| module_path(&app.dir.join("src"), &path));
@@ -1515,21 +1550,23 @@ fn driving_import_violations(all: &[Crate]) -> (Vec<String>, usize) {
             } else {
                 "application"
             };
+            // legacy: las raíces de los otros contextos legacy.
             let other_legacy = all
                 .iter()
                 .filter(|c| c.layer == layer && c.is_legacy() && c.context != api.context)
                 .flat_map(|c| extern_names(api, c))
                 .map(|name| vec![name, module.to_string()]);
+            // legacy: el dominio y application son módulos del mismo crate.
             if api.is_legacy() {
                 return std::iter::once(vec!["crate".into(), module.into()])
                     .chain(other_legacy)
                     .collect();
             }
             all.iter()
-                .filter(|c| c.layer == layer && !c.is_legacy())
+                .filter(|c| c.layer == layer && !c.is_legacy()) // legacy: el filtro
                 .filter(|c| api.context.is_none() || c.context == api.context)
                 .map(|c| vec![c.name.replace('-', "_")])
-                .chain(other_legacy)
+                .chain(other_legacy) // legacy: la cadena
                 .collect()
         };
         let (domains, applications) = (roots(Layer::Domain), roots(Layer::Application));
@@ -1554,6 +1591,7 @@ fn driving_import_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 continue;
             }
             files += 1;
+            // legacy: como en `contract_violations`.
             let module = api
                 .is_legacy()
                 .then(|| module_path(&api.dir.join("src"), &path));
@@ -1662,6 +1700,7 @@ fn outbound_type_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 .any(|c| matches!(c.as_os_str().to_str(), Some("testing" | "testing.rs")))
         };
         // Raíz de application tal como la escribe un archivo del crate.
+        // legacy: `crate::application` en un contexto legacy.
         let own_root: Vec<String> = if app.is_legacy() {
             vec!["crate".into(), "application".into()]
         } else {
@@ -1696,6 +1735,7 @@ fn outbound_type_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 local: Vec::new(),
                 glob: false,
                 module: module.map(|m| {
+                    // legacy: la ruta del módulo empieza en `application`.
                     if app.is_legacy() {
                         [vec!["application".to_string()], m].concat()
                     } else {
@@ -1804,9 +1844,13 @@ fn hex_1_driving_adapters_are_checked_in_layered_contexts() {
 
     let (violations, _) = driving_import_violations(&common::crates_at(&fixture));
 
+    // Todas de `iam-api`: `billing-api` no nombra ni dominio ni puertos salientes.
+    assert!(
+        violations.iter().all(|v| v.contains("/contexts/iam/api/")),
+        "{violations:#?}"
+    );
     let shown: Vec<&str> = violations
         .iter()
-        .filter(|v| v.contains("/contexts/iam/api/"))
         .map(|v| v.split(": ").nth(1).unwrap_or(v))
         .collect();
     assert_eq!(
@@ -2186,6 +2230,8 @@ fn hex_4_contracts_are_checked_in_layered_contexts() {
     let (violations, contracts) = contract_violations(&common::crates_at(&fixture));
 
     assert_eq!(contracts, 2, "{violations:#?}");
+    // Exactamente estas cuatro: el homónimo `Account` de application no cuenta.
+    assert_eq!(violations.len(), 4, "{violations:#?}");
     let found = |needle: &str| violations.iter().any(|v| v.contains(needle));
     assert!(
         found("`RegisterAccountResponse` expone `Account`"),
