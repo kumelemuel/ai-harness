@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.0-rc.5.8 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.8, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **`check_moves.py` en la skill de adopción** (VER-1): verifica que un
+  commit de movimiento solo mueve (renombres al 100 %, en los demás `.rs`
+  solo líneas `use` o `mod` que nombran lo movido, y manifiestos). Con
+  `--split-legacy`, para partir un crate legacy: en cada `.rs` solo cambian
+  `use` o `mod` que importan los mismos nombres, los `mod` cuadran, la línea
+  base no crece, y los manifiestos, las entradas que se cierran y los archivos
+  de módulos quedan listados para la revisión. Viene de kumenity, que lo usó desde R29;
+  probado contra sus commits de movimiento y de partición reales (kumenity,
+  propuesta P4-8).
+- **La receta para partir un crate legacy** en el README del stack: rutas
+  relativas dentro de una capa y `$crate::testing::…` antes de mover,
+  `members` explícitos durante la migración, cada `mod.rs` de capa a su
+  `lib.rs` en el commit que mueve, y `check_moves.py --split-legacy`
+  (kumenity, propuesta P4-10).
+
 ## 1.0.0-rc.5.7 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.7, `craft-web` 1.0.0-rc.1 (sin cambios).

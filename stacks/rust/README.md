@@ -566,7 +566,45 @@ todavía no tiene dependiente.
 
 ### Separar un contexto legacy en crates por capa
 
-En un crate legacy, los tests de application pueden usar helpers del dominio
+**La receta.** Partir `contexts/{ctx}` (un crate, con las capas como módulos)
+en `contexts/{ctx}/{domain,application,infrastructure,api}` cambia todas las
+rutas `crate::{capa}::…`, también las que no cruzan capas. Para que el commit
+que mueve siga siendo mecánico:
+
+1. **Antes de mover, en commits propios, en el lugar:**
+   - los imports dentro de una misma capa pasan a rutas relativas a la capa
+     (`crate::application::ports::X` → `super::ports::X`, o
+     `super::super::…` desde un archivo más hondo), que no cambian al mover;
+   - las macros `#[macro_export]` de las baterías nombran
+     `$crate::testing::…`, no `$crate::application::testing::…` (`$crate` no
+     admite una ruta relativa), con un reexport temporal en el `lib.rs` legacy,
+     con el `cfg` del módulo, para que sigan compilando:
+     ```rust
+     #[cfg(any(test, feature = "testing"))]
+     pub use application::testing;
+     ```
+   - los helpers de test del dominio que application necesita, detrás de la
+     feature `testing` (abajo).
+2. **Durante la migración, `members` explícitos** en el `Cargo.toml` raíz
+   (`"contexts/iam", "contexts/communities/*"`): `contexts/*` no ve un
+   contexto ya partido y `contexts/*/*` toma `contexts/iam/src` como miembro.
+3. **El commit que mueve:** cada `src/{capa}/mod.rs` pasa a
+   `{capa}/src/lib.rs` del crate nuevo, con su contenido. Solo cambian
+   líneas `use` y `mod`: las que cruzan capas (`crate::domain::X` →
+   `iam_domain::X`), y el `lib.rs` legacy y los `mod.rs` que solo declaran
+   módulos. Los manifiestos se reescriben. La línea base nunca crece: las
+   violaciones de código se corrigen en el lugar antes de mover, y la partición
+   puede cerrar entradas del manifiesto legacy (`contexts/{ctx}/Cargo.toml#…`,
+   p. ej. `axum` en domain y application), que se justifican en el PR. El
+   reexport temporal desaparece con el `lib.rs` legacy en este commit.
+4. **Verificación:** `check_moves.py --split-legacy` (skill
+   `craft-backend:adoption`, `scripts/`) comprueba que en cada `.rs` solo
+   cambian líneas de `use` o `mod` que importan los mismos nombres, que los
+   `mod` quitados y agregados cuadran, y que la línea base no crece; lista los
+   manifiestos y las entradas que se cierran para la revisión.
+
+**Los helpers de test del dominio.** En un crate legacy, los tests de
+application pueden usar helpers del dominio
 marcados `#[cfg(test)]` y `pub(crate)` (constructores de entidades en un estado
 dado, por ejemplo). Al separar `{ctx}-domain` de `{ctx}-application` dejan de
 compilar: `cfg(test)` solo vale dentro del crate que se testea, y `pub(crate)`
