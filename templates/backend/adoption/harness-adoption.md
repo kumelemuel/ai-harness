@@ -172,7 +172,9 @@ R1 ─┬─ R2
 
 ### 5.5 Cambios del contrato externo (todos explícitos)
 
-Solo las filas pendientes; las hechas, en `archive.md`.
+Solo las filas pendientes; las hechas, en `archive.md`. Si el cambio pasa por un
+helper de caracterización compartido entre contextos, la fila lo nombra (skill
+`adoption`, «Un cambio de contrato en un helper compartido»).
 
 | Rebanada | Cambio | Tests de caracterización que cambian |
 |---|---|---|
