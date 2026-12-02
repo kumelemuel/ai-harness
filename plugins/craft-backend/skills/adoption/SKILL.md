@@ -107,6 +107,32 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
   contexto legacy en crates por capa») y verifica con `--split-legacy`.
 - La red de seguridad (tests de caracterización) no se modifica, salvo los
   cambios de contrato de §5.5 para esta rebanada.
+- **Un cambio de contrato en un helper compartido.** Si el contrato que cambia
+  lo afirma un helper de caracterización que usan varios contextos (un
+  `assert_error` que pasa de `{code,message}` a Problem Details), partir la
+  rebanada por contexto deja a la primera mitad sin salida limpia: cambiar el
+  helper rompe los tests del otro contexto, y no cambiarlo la deja sin su
+  rojo. Se decide al planificar (§5.7), también si la partición es
+  condicional («si pasa de N líneas»), no a mitad de la rebanada:
+  - **No partir** (por defecto, si cabe en una rebanada): una sola rebanada
+    cambia el helper y todos sus usos.
+  - **Partir con los dos helpers a la vez:** la primera mitad agrega, en el
+    módulo común de la red de seguridad y junto al viejo, el helper con el
+    formato nuevo (`assert_error_v2`, o el nombre que no choque con otro
+    helper) y migra a él sus tests, que ven su rojo. El viejo vive hasta la
+    segunda mitad, que migra el resto (también con su rojo: los tests fallan
+    contra el código de su contexto sin cambiar) y lo borra. Cada test cambia
+    una vez, cada mitad es un PR en verde, y ninguna rebanada intermedia suma
+    usos del viejo. Agregar el helper nuevo es un cambio de contrato de §5.5,
+    no una adaptación mecánica.
+  - La variante inversa (el helper cambia en el lugar y un interino conserva
+    el formato viejo para la otra mitad, como `assert_legacy_error` en
+    kumenity R30a) funciona, pero es peor: los tests de la otra mitad cambian
+    dos veces, y el primer cambio, sin rojo. Si se usa, §5.5 lo dice.
+
+  Cada fila de §5.5 lista los tests que cambian en esa mitad, sean del
+  contexto que sean: un componente transversal (un middleware) puede cambiar
+  tests del otro contexto en la primera mitad.
 - Sigue el "Ritual de rebanada" de §5.1 (commits, limpieza). Si falta, usa la
   convención del repo y anota la fricción en §6.
 

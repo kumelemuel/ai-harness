@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.5.9 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.9, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **Partir una rebanada que cambia un helper compartido de la red de
+  seguridad** (TDD-1): la skill de adopción dice qué hacer cuando el contrato
+  que cambia lo afirma un helper de caracterización común a varios contextos:
+  no partir por contexto, o partir con el helper nuevo junto al viejo, para
+  que cada test cambie una vez y con rojo. La variante que usó kumenity en
+  R30a (un interino con el formato viejo, `assert_legacy_error`) queda como
+  aceptable pero peor. Se decide al planificar (kumenity, propuesta P4-11).
+
 ## 1.0.0-rc.5.8 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.8, `craft-web` 1.0.0-rc.1 (sin cambios).
