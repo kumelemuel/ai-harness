@@ -548,9 +548,14 @@ fn hex_4_use_case_signatures_are_their_own_contract() {
 /// una sola violación, que nombra `()` (no además "no está definido").
 #[test]
 fn hex_4_a_unit_response_is_one_violation() {
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mixed");
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+    // Solo `shop`: los demás contextos del fixture plantan otras violaciones.
+    let shop: Vec<Crate> = common::crates_at(&fixture)
+        .into_iter()
+        .filter(|c| c.context.as_deref() == Some("shop"))
+        .collect();
 
-    let (violations, use_cases) = signature_violations(&common::crates_at(&fixture));
+    let (violations, use_cases) = signature_violations(&shop);
 
     assert_eq!(use_cases, 2, "{violations:#?}");
     assert_eq!(violations.len(), 2, "{violations:#?}");
