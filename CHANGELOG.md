@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.0-rc.5.6 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.6, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Un 500 solo sale de `unexpected`** (ERR-4, VER-1):
+  `err_4_internal_server_error_only_at_the_edge` rechaza
+  `INTERNAL_SERVER_ERROR` y el número 500 como estado (`from_u16`, `status`,
+  `try_from`) en el código de producción de api, `apps/*` y el borde, salvo
+  el archivo de `UnexpectedProblem`. Antes, que no hubiera un 500 sin reporte
+  dependía solo de que su constructor fuera privado (kumenity, propuesta
+  P4-3).
+- **`mentions_test` no toma `cfg(not(test))` por código de test**: las reglas
+  de salida de ERR-4 y la de `Extension` leían como test lo que solo compila
+  en producción. Pasa a `common` con el mismo predicado que `naming.rs`.
+
+### Cambiado
+- Para sincronizar: un test nuevo en `tests/errors.rs`, con material (los
+  archivos de producción de api, `apps/*` y el borde). Ninguna clave existente
+  cambia.
+
 ## 1.0.0-rc.5.5 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.5, `craft-web` 1.0.0-rc.1 (sin cambios).
