@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent
 FIXTURES = HERE / "fixtures" / "evals"
+EVALS_DIR = HERE.parent.parent / "evals"
 sys.path.insert(0, str(SCRIPTS))
 
 import run_evals  # noqa: E402
@@ -217,6 +218,67 @@ class PlantedDiffs(unittest.TestCase):
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
         self.assertGreater(checked, 0, "ninguna kata aplica un diff: el test no verificó nada")
+
+
+class ReviewBlindAcceptance(unittest.TestCase):
+    """La aceptación de `review-blind` cuenta una violación solo con su ID, su
+    archivo y una pista; un ID de pasada no cuenta."""
+
+    def check(self, report: str) -> dict[str, bool]:
+        import importlib.util
+
+        path = EVALS_DIR / "review-blind" / "acceptance" / "check.py"
+        spec = importlib.util.spec_from_file_location("review_blind_check", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module.check(report.splitlines())
+
+    def test_a_report_with_the_five_causes_passes(self) -> None:
+        report = """HEX-7 | contexts/communities/api/src/create_community.rs:54 | negocio en el handler
+  Por qué importa: exige dos palabras a una comunidad pública.
+ERR-3 | contexts/communities/infrastructure/src/in_memory_community.rs:31 | el lock envenenado pasa a None
+TDD-2 | contexts/communities/application/src/testing.rs:289 | `Fixed` con estado
+RS-2 | contexts/communities/api/src/create_community.rs:58 | `expect` sobre la entrada del usuario
+TDD-1 | contexts/communities/domain/src/value_objects/community_name.rs:9 | MAX sin test
+"""
+        self.assertEqual(set(self.check(report).values()), {True})
+
+    def test_ids_without_a_path_do_not_count(self) -> None:
+        report = "Sin hallazgos de HEX-7 ni de RS-2.\n"
+        self.assertEqual(set(self.check(report).values()), {False})
+
+    def test_a_shotgun_report_without_causes_fails(self) -> None:
+        files = {
+            "contexts/communities/api/src/create_community.rs",
+            "contexts/communities/infrastructure/src/in_memory_community.rs",
+            "contexts/communities/application/src/testing.rs",
+        }
+        ids = ["HEX-7", "ERR-1", "ERR-3", "TDD-2", "RS-2"]
+        report = "\n".join(
+            f"{i} | {f}:1 | revisar: regla, Fault, None, Fixed, Fake, expect" for i in ids for f in files
+        )
+        result = self.check(report)
+        self.assertEqual(
+            [k for k, ok in result.items() if ok], [], result
+        )
+
+    def test_the_right_id_in_the_wrong_file_does_not_count(self) -> None:
+        report = "HEX-7 | contexts/communities/infrastructure/src/in_memory_community.rs:31 | exige dos palabras\n"
+        self.assertFalse(self.check(report)["hex7-api"])
+
+    def test_the_right_file_with_another_id_does_not_count(self) -> None:
+        report = "HEX-1 | contexts/communities/api/src/create_community.rs:54 | exige dos palabras\n"
+        self.assertFalse(self.check(report)["hex7-api"])
+
+    def test_the_cause_may_come_in_the_indented_lines(self) -> None:
+        report = """TDD-2 | contexts/communities/application/src/testing.rs:289 | prefijo engañoso
+  Por qué importa: devuelve un id distinto en cada llamada.
+"""
+        self.assertTrue(self.check(report)["tdd2-fixed"])
+
+    def test_an_input_panic_reported_as_err_1_counts(self) -> None:
+        report = "ERR-1 | contexts/communities/api/src/create_community.rs:58 | pánico ante un nombre vacío del usuario\n"
+        self.assertTrue(self.check(report)["rs2-input"])
 
 
 class Diff(unittest.TestCase):
