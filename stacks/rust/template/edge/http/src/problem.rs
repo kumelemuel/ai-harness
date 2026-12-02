@@ -15,7 +15,10 @@ pub struct Problem {
     #[serde(rename = "type")]
     kind: &'static str,
     title: &'static str,
-    status: u16,
+    /// Se guarda el `StatusCode` y no su número: así no hay un `u16` inválido
+    /// que traducir al responder, ni un valor por defecto que lo tape (ERR-1).
+    #[serde(serialize_with = "as_u16")]
+    status: StatusCode,
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -27,7 +30,7 @@ impl Problem {
         Self {
             kind,
             title,
-            status: status.as_u16(),
+            status,
             detail: None,
             code: None,
         }
@@ -98,11 +101,14 @@ impl Problem {
     }
 }
 
+fn as_u16<S: serde::Serializer>(status: &StatusCode, serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_u16(status.as_u16())
+}
+
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
         let body = serde_json::to_vec(&self).expect("invariante: Problem siempre serializa");
-        (status, [(CONTENT_TYPE, CONTENT_TYPE_PROBLEM)], body).into_response()
+        (self.status, [(CONTENT_TYPE, CONTENT_TYPE_PROBLEM)], body).into_response()
     }
 }
 
