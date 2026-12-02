@@ -9,6 +9,8 @@ members = ["kernel", "infrastructure/*", "contexts/*/*"]
 kernel = { path = "kernel" }
 axum = "0.8"
 serde = "1"
-billing-application = { path = "contexts/billing/application" }
+# tdd_2_testing_feature_is_checked_in_layered_contexts: cada miembro que la
+# hereda lleva `testing` a producción.
+billing-application = { path = "contexts/billing/application", features = ["testing"] }
 iam-domain = { path = "contexts/iam/domain" }
 iam-application = { path = "contexts/iam/application" }

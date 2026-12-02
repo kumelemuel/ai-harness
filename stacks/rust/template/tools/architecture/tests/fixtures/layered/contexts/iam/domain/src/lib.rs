@@ -7,3 +7,8 @@ pub struct Account;
 pub fn load() -> Result<Account, Fault> {
     Ok(Account)
 }
+
+// tdd_2_testing_modules_are_checked_in_layered_contexts: un `cfg` que no es
+// el de los tests.
+#[cfg(feature = "debug")]
+pub mod testing;

@@ -23,3 +23,6 @@ mod tests {
 
     fn _fixture(_a: Account) {}
 }
+
+#[cfg(test)]
+mod testing;

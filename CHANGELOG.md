@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.0-rc.5.4 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.4, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **La feature `testing` no llega a producción** (TDD-2, VER-1):
+  `tdd_2_testing_feature_only_in_dev_dependencies` rechaza `features =
+  ["testing"]` fuera de `[dev-dependencies]`, también heredada de
+  `[workspace.dependencies]`, y una feature distinta de `testing` que la
+  active (`default = ["testing"]`); solo la `testing` de un crate del
+  workspace;
+  `tdd_2_testing_modules_are_gated` exige el `cfg` de los tests en cada `mod
+  testing`. Antes nada impedía llevar a producción los dobles y sus métodos
+  `pub` con `expect` (kumenity, propuesta P4-1).
+
+### Cambiado
+- Para sincronizar: dos tests nuevos en `tests/contracts.rs`, con material en
+  la plantilla. Ninguna clave existente cambia. `common::workspace_members_at`
+  generaliza `workspace_members` a un fixture.
+
 ## 1.0.0-rc.5.3 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.3, `craft-web` 1.0.0-rc.1 (sin cambios).

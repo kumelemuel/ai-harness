@@ -1,5 +1,7 @@
 [package]
 name = "iam-api"
 
+# tdd_2_testing_feature_is_checked_in_layered_contexts: `testing` en
+# [dependencies] llega a producción.
 [dependencies]
-iam-application.workspace = true
+iam-application = { workspace = true, features = ["testing"] }
