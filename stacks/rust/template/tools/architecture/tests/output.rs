@@ -251,45 +251,60 @@ fn err_4_driving_adapters_do_not_write_to_output() {
     );
 }
 
-fn legacy_fixture() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy")
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+/// `archivo:línea macro`, con la ruta relativa al fixture.
+fn found_in(name: &str, layers: &[Layer]) -> Vec<String> {
+    let (found, _) = output_invocations(&crates_at(&fixture(name)), layers);
+    let prefix = format!("fixtures/{name}/");
+    found
+        .into_iter()
+        .map(|(at, macro_name)| {
+            let at = at.rsplit(prefix.as_str()).next().unwrap_or(&at).to_string();
+            format!("{at} {macro_name}")
+        })
+        .collect()
 }
 
 #[test]
 fn err_4_core_output_covers_the_kernel() {
-    let (found, _) = output_invocations(&crates_at(&legacy_fixture()), CORE_LAYERS);
-    let found: Vec<String> = found
-        .into_iter()
-        .map(|(at, name)| {
-            let at = at
-                .rsplit("fixtures/legacy/")
-                .next()
-                .unwrap_or(&at)
-                .to_string();
-            format!("{at} {name}")
-        })
-        .collect();
-    assert_eq!(found, ["shared/src/trace.rs:4 println!"]);
+    assert_eq!(
+        found_in("layered", CORE_LAYERS),
+        ["kernel/src/trace.rs:4 println!"]
+    );
 }
 
+/// Por capa: `iam-api` escribe en la salida; `iam-infrastructure` no es
+/// driving, y el `#[cfg(test)]` no cuenta.
+#[test]
+fn err_4_driving_output_is_checked_in_layered_contexts() {
+    assert_eq!(
+        found_in("layered", DRIVING_LAYERS),
+        ["contexts/iam/api/src/unexpected.rs:6 eprintln!"]
+    );
+}
+
+/// legacy: con `shared/` como kernel.
+#[cfg(feature = "legacy")]
+#[test]
+fn err_4_core_output_covers_the_legacy_kernel() {
+    assert_eq!(
+        found_in("legacy", CORE_LAYERS),
+        ["shared/src/trace.rs:4 println!"]
+    );
+}
+
+#[cfg(feature = "legacy")]
 #[test]
 fn err_4_driving_output_is_checked_in_legacy_contexts() {
-    let (found, _) = output_invocations(&crates_at(&legacy_fixture()), DRIVING_LAYERS);
-    let found: Vec<String> = found
-        .into_iter()
-        .map(|(at, name)| {
-            let at = at
-                .rsplit("fixtures/legacy/")
-                .next()
-                .unwrap_or(&at)
-                .to_string();
-            format!("{at} {name}")
-        })
-        .collect();
     // `infrastructure/trace.rs` (Infrastructure) y el `#[cfg(test)]` de
     // `unexpected.rs` no cuentan.
     assert_eq!(
-        found,
+        found_in("legacy", DRIVING_LAYERS),
         ["contexts/iam/src/infrastructure/http/unexpected.rs:6 eprintln!"]
     );
 }

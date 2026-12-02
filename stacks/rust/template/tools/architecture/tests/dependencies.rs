@@ -356,6 +356,27 @@ fn hex_2_core_imports_name_each_external_crate_once() {
     assert_eq!(violations, expected);
 }
 
+/// Por capa: application y el kernel también son núcleo. `iam-application`
+/// nombra `axum` por ruta completa (sin `use`) y el kernel nombra `serde`; los
+/// crates internos (`kernel`, `iam-domain`) no cuentan.
+#[test]
+fn hex_2_core_imports_are_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, _) = core_import_violations(&common::crates_at(&fixture));
+
+    assert_eq!(
+        violations,
+        [
+            "tools/architecture/tests/fixtures/layered/contexts/iam/application/src/status.rs: \
+             iam-application (Application) nombra el crate externo `axum`",
+            "tools/architecture/tests/fixtures/layered/kernel/src/shape.rs: kernel (Kernel) \
+             nombra el crate externo `serde`",
+        ]
+    );
+}
+
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_2_core_imports_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

@@ -643,15 +643,16 @@ cabecera.
 
 Un workspace puede tener contextos ya separados por capas y otros *legacy* (un
 solo crate en `contexts/{ctx}/Cargo.toml`, con las capas como módulos) mientras
-se migra. `tools/architecture/tests/common/mod.rs` trae un modo legacy:
+se migra. `tools/architecture` trae un modo legacy, en
+`tests/common/legacy.rs` y detrás de la feature `legacy` (activa por defecto):
 
-- **Kernel:** si no hay `kernel/`, el kernel es `shared/` (`LEGACY_KERNEL_DIR`;
+- **Kernel:** si no hay `kernel/`, el kernel es `shared/` (`legacy::KERNEL_DIR`;
   cámbialo si el proyecto le da otro nombre).
 - **Capas virtuales:** cada módulo `src/{domain,application,infrastructure}` de
   un crate legacy (directorio, archivo `src/domain.rs`, o ambos) se clasifica
   como esa capa, y `src/infrastructure/http` como Api, que se asume driving y
   no se lee también como Infrastructure. `lib.rs`, `main.rs` y los módulos con
-  otro nombre (`src/api/`, `src/http/`) no se leen: ajusta `LEGACY_MODULES` si
+  otro nombre (`src/api/`, `src/http/`) no se leen: ajusta `legacy::MODULES` si
   el proyecto usa otros. Todas comparten el manifiesto, así que lo que declara cuenta en cada
   capa: un contexto legacy con `axum` viola HEX-2 en domain y en application
   hasta que se separe. Esas violaciones van a la línea base (la misma clave
@@ -673,9 +674,24 @@ se migra. `tools/architecture/tests/common/mod.rs` trae un modo legacy:
   desde `lib.rs` (`pub use domain::Account` y luego `crate::Account`) no se
   detecta.
 - **Se borra al terminar:** cuando no queda ningún contexto legacy y el kernel
-  está en `kernel/`, se borra todo lo marcado `legacy:` en
-  `tools/architecture/tests` (`grep -rn 'legacy:'`), más `tests/legacy.rs` y
-  `tests/fixtures/legacy/`, y los tests siguen en verde.
+  está en `kernel/`, se borran:
+  - `tests/common/legacy.rs`, `tests/legacy.rs`, `tests/fixtures/legacy/` y
+    `tests/fixtures/mixed/` (todo legacy);
+  - la sección `[features]` de `tools/architecture/Cargo.toml`;
+  - lo que lleva `#[cfg(feature = "legacy")]` (los tests sobre esos fixtures, el
+    campo `Crate::legacy`), y los `#[cfg(not(feature = "legacy"))]` quedan sin
+    atributo;
+  - cada uso de `is_legacy()` (todos llevan un comentario `legacy:`): se
+    reemplaza por `false` y se simplifica la rama; después, el método
+    (`grep -rn 'legacy'` no debe dejar nada fuera de los comentarios que
+    nombran este README).
+
+  Antes de borrar, `cargo test -p architecture --no-default-features` muestra
+  el resultado: sin la feature, `is_legacy()` es siempre `false` y esas ramas
+  son código muerto. Cada detector tiene su caso en `tests/fixtures/layered/`
+  (un workspace por capas), así que ninguno queda sin un test que pruebe que
+  detecta; el CI de la plantilla corre las dos configuraciones. `module_path` y
+  la resolución de `super::` no son legacy: HEX-6 las usa también por capa.
 - El gate de Stop aplica clippy solo a los crates de la arquitectura (`--no-deps -p …`);
   los tests sí corren en todo el workspace. Así el código legacy con warnings no
   bloquea, pero un test legacy roto sí.

@@ -648,12 +648,10 @@ fn err_4_driving_folds_are_exhaustive() {
     );
 }
 
-#[test]
-fn err_4_driving_folds_are_checked_in_legacy_contexts() {
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
-
-    let (violations, folds) = catch_all_violations(&common::crates_at(&fixture));
-
+/// Los comodines que el fixture de billing planta en su adaptador driving: uno
+/// por cada `bad_*`, ninguno de los `ok_*` ni del código de test. El mismo
+/// archivo existe por capa (`layered`) y en legacy, con las mismas líneas.
+fn assert_billing_catch_alls(violations: &[String], folds: usize) {
     let shown: Vec<&str> = violations
         .iter()
         .map(|v| v.split_once(": ").map_or(v.as_str(), |(_, rest)| rest))
@@ -670,7 +668,6 @@ fn err_4_driving_folds_are_checked_in_legacy_contexts() {
              el fold del contrato es un `match` que nombra cada una (ERR-4)"
         )
     };
-    // Una por cada `bad_*` del fixture; ninguna de los `ok_*` ni del código de test.
     let expected = [
         arm("ChargeError", "_", 10),
         arm("Field", "_other", 17),
@@ -687,4 +684,25 @@ fn err_4_driving_folds_are_checked_in_legacy_contexts() {
     assert_eq!(shown, expected, "{violations:#?}");
     // 8 `match` y 3 folds parciales de los `bad_*`, y 3 `match` de los `ok_*`.
     assert_eq!(folds, 14, "{violations:#?}");
+}
+
+/// El detector sobre crates por capa: el contrato está en `billing-application`
+/// y el adaptador en `billing-api`.
+#[test]
+fn err_4_driving_folds_are_checked_in_layered_contexts() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, folds) = catch_all_violations(&common::crates_at(&fixture));
+
+    assert_billing_catch_alls(&violations, folds);
+}
+
+#[cfg(feature = "legacy")]
+#[test]
+fn err_4_driving_folds_are_checked_in_legacy_contexts() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
+
+    let (violations, folds) = catch_all_violations(&common::crates_at(&fixture));
+
+    assert_billing_catch_alls(&violations, folds);
 }

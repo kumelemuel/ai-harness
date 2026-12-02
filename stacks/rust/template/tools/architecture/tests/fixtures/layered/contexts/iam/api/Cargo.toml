@@ -1,0 +1,5 @@
+[package]
+name = "iam-api"
+
+[dependencies]
+iam-application.workspace = true

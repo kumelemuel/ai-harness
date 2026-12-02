@@ -1,0 +1,14 @@
+# Fixture de tools/architecture: un workspace por capas, sin nada legacy. Cada
+# detector que también se prueba en legacy tiene aquí su caso, para que quitar
+# el modo legacy no deje una regla sin un test que pruebe que detecta. No es
+# miembro de ningún workspace real; los tests solo lo leen.
+[workspace]
+members = ["kernel", "infrastructure/*", "contexts/*/*"]
+
+[workspace.dependencies]
+kernel = { path = "kernel" }
+axum = "0.8"
+serde = "1"
+billing-application = { path = "contexts/billing/application" }
+iam-domain = { path = "contexts/iam/domain" }
+iam-application = { path = "contexts/iam/application" }

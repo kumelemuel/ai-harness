@@ -1,0 +1,5 @@
+[package]
+name = "iam-domain"
+
+[dependencies]
+kernel.workspace = true

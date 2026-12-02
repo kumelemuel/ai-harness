@@ -1,0 +1,5 @@
+[package]
+name = "clock"
+
+[dependencies]
+kernel.workspace = true

@@ -1,0 +1,5 @@
+[package]
+name = "kernel"
+
+[dependencies]
+serde.workspace = true

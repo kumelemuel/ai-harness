@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.0.0-rc.5.2 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.2, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **El modo legacy de `tools/architecture` se puede quitar entero** (VER-1,
+  RS-1): vive en `tests/common/legacy.rs`, detrás de la feature `legacy`
+  (activa por defecto), y el README dice todo lo que se borra al terminar,
+  también `tests/fixtures/mixed/`. Antes, borrar lo marcado `legacy:` dejaba
+  sin un test que probara que detectan a diez detectores: los seis de la
+  propuesta (ERR-4 folds, HEX-1, HEX-3, HEX-4 contratos, HEX-6, HEX-8), las
+  dos reglas de salida de ERR-4, HEX-2 en los imports de application y del
+  kernel, y HEX-4 en las firmas (un tipo fuera de la carpeta de su caso de
+  uso), que no tenían caso fuera de legacy (kumenity, propuesta P4-9).
+
+### Agregado
+- **Fixture `tests/fixtures/layered/`**, un workspace por capas sin nada
+  legacy, con un test `*_are_checked_in_layered_contexts` por detector. El CI
+  de la plantilla corre además `clippy` y `cargo test -p architecture
+  --no-default-features`. Ninguna clave de `baseline.txt` cambia: los tests
+  nuevos leen fixtures, no el repo. `err_4_core_output_covers_the_kernel` pasa
+  a leer el fixture por capas, y el caso de `shared/` es
+  `err_4_core_output_covers_the_legacy_kernel`.
+
 ## 1.0.0-rc.5.1 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.1, `craft-web` 1.0.0-rc.1 (sin cambios).

@@ -1,0 +1,7 @@
+[package]
+name = "iam-application"
+
+[dependencies]
+kernel.workspace = true
+iam-domain.workspace = true
+axum.workspace = true

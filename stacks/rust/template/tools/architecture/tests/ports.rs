@@ -207,8 +207,33 @@ fn hex_3_domain_does_not_use_kernel_io_primitives() {
     );
 }
 
+/// El detector sobre crates por capa: `iam-domain` nombra `kernel::Fault`, en
+/// el `use` y en la firma.
+#[test]
+fn hex_3_domain_io_is_checked_in_layered_contexts() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, files) = io_violations(&common::crates_at(&fixture));
+
+    assert_eq!(files, 1, "{violations:#?}");
+    let shown: Vec<&str> = violations
+        .iter()
+        .map(|v| v.split(" — ").next().unwrap_or(v))
+        .collect();
+    let file = "tools/architecture/tests/fixtures/layered/contexts/iam/domain/src/lib.rs";
+    assert_eq!(
+        shown,
+        [
+            format!("{file}:3: nombra `kernel::Fault`"),
+            format!("{file}:7: nombra `Fault`"),
+        ],
+        "{violations:#?}"
+    );
+}
+
 /// legacy: con `shared/` como kernel, `shared::Fault` en el dominio es una
 /// primitiva de E/S igual que `kernel::Fault`.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_3_sees_the_legacy_kernel() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

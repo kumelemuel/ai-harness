@@ -4,6 +4,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+# legacy: el modo legacy (un crate por contexto, `shared/` como kernel), para
+# adoptar el harness en un proyecto existente. Se borra con todo lo marcado
+# `legacy:` cuando no queda ningún contexto legacy (README del stack).
+[features]
+default = ["legacy"]
+legacy = []
+
 [dev-dependencies]
 syn.workspace = true
 proc-macro2.workspace = true
