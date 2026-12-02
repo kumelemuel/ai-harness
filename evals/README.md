@@ -53,6 +53,19 @@ modelo; se informa la mediana y el rango. El modelo se fija siempre con
 `--model`. `--parallel N` corre varias ejecuciones a la vez (cada ejecución
 tiene su propio `CARGO_TARGET_DIR` en la caché, así que no se bloquean entre sí).
 
+Al arrancar, `run` borra de la caché lo pesado de las rondas viejas: el
+`CARGO_TARGET_DIR` de cada etiqueta (`~/.cache/ai-harness-evals/<etiqueta>/`)
+y sus directorios de `work/`, también los conservados con `--keep`. Quedan la
+ronda actual, las que están corriendo (`run` y `review` dejan
+`<etiqueta>/.active` con su PID mientras corren, así que un control intercalado
+en otra terminal no se borra) y las `--keep-rounds` − 1 etiquetas con la
+última ronda más reciente (`.last-run`); por defecto, `--keep-rounds 2`.
+De `harness/` se borran las copias de `--harness-ref` que no usa ninguna
+etiqueta que queda (`.harness-ref`). `--keep-rounds 0` no borra nada: úsalo
+para inspeccionar un workdir conservado con `--keep` de una ronda vieja.
+`runs/` no se toca: `review` lee de ahí el diff de cada corrida. `review`
+marca su ronda, pero no poda.
+
 Por ejecución, el runner:
 
 1. Copia los archivos versionados de la plantilla a un directorio nuevo en
