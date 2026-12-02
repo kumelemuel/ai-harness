@@ -10,132 +10,16 @@
 
 mod common;
 
-use common::{Crate, Layer, assert_no_violations, crates, crates_at, parse, relative};
+use common::{
+    Crate, Layer, TestOnly, assert_no_violations, crates, crates_at, mentions_test, parse,
+    relative, requires_test,
+};
 use proc_macro2::{TokenStream, TokenTree};
 use std::fs;
 use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
 const OUTPUT_MACROS: &[&str] = &["println", "eprintln", "print", "eprint", "dbg"];
-
-/// ¿El atributo es un `cfg` que exige `test`? `cfg(test)` y `cfg(all(…, test, …))`
-/// sí; `cfg(any(test, feature = "testing"))` no, porque compila sin `test`.
-fn requires_test(attr: &syn::Attribute) -> bool {
-    fn predicate(meta: &syn::Meta) -> bool {
-        match meta {
-            syn::Meta::Path(p) => p.is_ident("test"),
-            syn::Meta::List(l) if l.path.is_ident("all") => l
-                .parse_args_with(
-                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
-                )
-                .is_ok_and(|args| args.iter().any(predicate)),
-            _ => false,
-        }
-    }
-    attr.path().is_ident("cfg")
-        && attr
-            .parse_args::<syn::Meta>()
-            .is_ok_and(|meta| predicate(&meta))
-}
-
-/// Rangos de líneas bajo `#[cfg(test)]` y archivos de módulos `#[cfg(test)] mod x;`.
-struct TestOnly<'a> {
-    file: &'a Path,
-    lines: Vec<(usize, usize)>,
-    files: Vec<PathBuf>,
-    /// Qué `cfg` marca código de test: `requires_test` (solo compila con
-    /// `test`) o `mentions_test` (también los dobles de `feature = "testing"`).
-    is_test: fn(&syn::Attribute) -> bool,
-}
-
-/// ¿El atributo es un `cfg` que menciona `test`, también dentro de `any`?
-/// `cfg(any(test, feature = "testing"))` sí: son los dobles.
-fn mentions_test(attr: &syn::Attribute) -> bool {
-    fn has_test(tokens: TokenStream) -> bool {
-        tokens.into_iter().any(|t| match t {
-            TokenTree::Ident(i) => i == "test",
-            TokenTree::Group(g) => has_test(g.stream()),
-            _ => false,
-        })
-    }
-    attr.path().is_ident("cfg")
-        && attr
-            .meta
-            .require_list()
-            .is_ok_and(|l| has_test(l.tokens.clone()))
-}
-
-impl TestOnly<'_> {
-    fn mark(&mut self, attrs: &[syn::Attribute], span: proc_macro2::Span) {
-        if attrs.iter().any(self.is_test) {
-            self.lines.push((span.start().line, span.end().line));
-        }
-    }
-
-    /// Directorio donde viven los submódulos de este archivo.
-    fn module_dir(&self) -> PathBuf {
-        let dir = self
-            .file
-            .parent()
-            .expect("invariante: archivo en un directorio");
-        match self.file.file_stem().and_then(|s| s.to_str()) {
-            Some("lib" | "main" | "mod") => dir.to_path_buf(),
-            Some(stem) => dir.join(stem),
-            None => dir.to_path_buf(),
-        }
-    }
-}
-
-impl<'ast> Visit<'ast> for TestOnly<'_> {
-    fn visit_item(&mut self, node: &'ast syn::Item) {
-        let attrs = match node {
-            syn::Item::Const(i) => &i.attrs,
-            syn::Item::Enum(i) => &i.attrs,
-            syn::Item::Fn(i) => &i.attrs,
-            syn::Item::Impl(i) => &i.attrs,
-            syn::Item::Macro(i) => &i.attrs,
-            syn::Item::Mod(i) => &i.attrs,
-            syn::Item::Static(i) => &i.attrs,
-            syn::Item::Struct(i) => &i.attrs,
-            syn::Item::Trait(i) => &i.attrs,
-            syn::Item::Use(i) => &i.attrs,
-            _ => {
-                syn::visit::visit_item(self, node);
-                return;
-            }
-        };
-        self.mark(attrs, syn::spanned::Spanned::span(node));
-        if let syn::Item::Mod(m) = node
-            && m.content.is_none()
-            && attrs.iter().any(self.is_test)
-        {
-            let dir = self.module_dir();
-            let name = m.ident.to_string();
-            self.files.push(dir.join(format!("{name}.rs")));
-            self.files.push(dir.join(&name)); // `x/mod.rs` y los submódulos de `x.rs`
-        }
-        syn::visit::visit_item(self, node);
-    }
-
-    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
-        self.mark(&node.attrs, syn::spanned::Spanned::span(node));
-        syn::visit::visit_impl_item_fn(self, node);
-    }
-
-    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
-        self.mark(&node.attrs, syn::spanned::Spanned::span(node));
-        syn::visit::visit_trait_item_fn(self, node);
-    }
-
-    fn visit_stmt(&mut self, node: &'ast syn::Stmt) {
-        if let syn::Stmt::Local(l) = node {
-            self.mark(&l.attrs, syn::spanned::Spanned::span(node));
-        } else if let syn::Stmt::Macro(m) = node {
-            self.mark(&m.attrs, syn::spanned::Spanned::span(node));
-        }
-        syn::visit::visit_stmt(self, node);
-    }
-}
 
 /// Invocaciones `nombre!` (también `std::println!`) en todos los tokens del
 /// archivo, incluidos los argumentos de otras macros y los cuerpos de `macro_rules!`.

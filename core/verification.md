@@ -68,6 +68,7 @@ cambiaron de mecanismo.
 | ERR-4 | El núcleo (kernel, domain, application) no escribe en la salida | `test` | `tests/output.rs::err_4_core_does_not_write_to_output` |
 | ERR-4 | La capa api y el borde no escriben en la salida: el árbol B lo registra el `FaultReporter` | `test` | `tests/output.rs::err_4_driving_adapters_do_not_write_to_output`, `tests/output.rs::err_4_driving_output_is_checked_in_legacy_contexts` |
 | ERR-4 | El `fold` de un adaptador driving nombra cada variante: sin comodín (también anidado, `Err(_)`, `..`) ni `if let`/`let … else`/`matches!` sobre un enum de application o del kernel, también en legacy. `Hoja(_)` sin otro brazo que nombre su contenido no cuenta | `test` | `tests/errors.rs::err_4_driving_folds_are_exhaustive`, `tests/errors.rs::err_4_driving_folds_are_checked_in_legacy_contexts` |
+| ERR-4 | Un extractor `Extension<T>` de api o del borde va en `Option` (o `Result`): sin envolver, la ausencia de su capa es un 500 sin reporte | `test` | `tests/errors.rs::err_4_extensions_are_optional`, `tests/errors.rs::err_4_extensions_are_checked_in_legacy_contexts` |
 | ERR-4 | El núcleo no importa transporte ni logging | `test` | `tests/dependencies.rs::hex_2_core_depends_only_on_std_and_the_kernel` |
 | ERR-4 | Sin datos sensibles en errores, mensajes ni registros | `revisor:architecture-reviewer` | Prioridad 4 del revisor |
 | ERR-4 | El registro de negocio va por un puerto; el `FaultReporter` solo desde el manejador global | `revisor:architecture-reviewer` | Prioridad 4 del revisor |

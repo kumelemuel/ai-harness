@@ -152,3 +152,16 @@ use iam::application::ports::outbound::PasswordHashingService as _;
 pub fn owner() -> Option<iam::domain::Account> {
     None
 }
+
+// err_4_extensions_are_checked_in_legacy_contexts: `infrastructure/http.rs` es
+// la capa api de un contexto legacy.
+use axum::Extension;
+
+pub async fn payer(Extension(invoice): Extension<AxumInvoiceRoute>) -> u16 {
+    let _ = invoice;
+    200
+}
+
+pub async fn maybe_payer(invoice: Option<Extension<AxumInvoiceRoute>>) -> u16 {
+    if invoice.is_some() { 200 } else { 401 }
+}
