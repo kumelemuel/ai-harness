@@ -23,6 +23,7 @@ evals/results/             Un JSON por configuración: <versión>-<etiqueta>.jso
 | `rust-rename-community` | Rust | El dueño renombra (`PATCH`, 200), un no-dueño recibe 403 con Problem Details, y los tests de arquitectura pasan |
 | `rust-community-by-slug` | Rust | `GET` por slug encuentra la comunidad; una inexistente da 404 con Problem Details; tests de arquitectura en verde |
 | `astro-services-page` | Astro | La página `/servicios/` existe y está en `src/routes.ts`; lint, `astro check` y tests unitarios en verde |
+| `review-blind` | Rust | `architecture-reviewer` (subagente) detecta, con ID, archivo y pista, las cinco violaciones de `planted.diff` que ningún test de arquitectura ve: negocio en el handler de api (HEX-7), un `Fault` convertido en `Ok(None)` (ERR-1/ERR-3), un doble `Fixed` con estado (TDD-2), un `expect("invariante: …")` sobre la entrada del usuario (RS-2) y un límite cambiado sin test (TDD-1) |
 
 La aceptación de Rust es de caja negra: compila el servidor, lo levanta y le
 habla por HTTP. No depende de los nombres internos que elija el agente.
@@ -405,6 +406,23 @@ usuario. Por corrida: renombrar 3, 5 y 3; buscar por slug 0, 4 y 0.
 `tdd_2_inbound_doubles_are_named_by_prefix_and_port`, y la plantilla renombra
 sus dos `StubUseCase`. Aclara además que un `Fake` puede exponer lo que
 recibió.
+
+### Revisión ciega (1.0.0-rc.5.11, sin control)
+
+`review-blind`: como `review-planted-subagent` (sesión mínima en Haiku, revisor
+en su `model:` fijado, Opus), pero `planted.diff` pasa clippy, los tests y todo
+`tools/architecture` de rc.5.10: mide al revisor solo en lo que ninguna regla
+detecta. `review-planted` sigue midiendo lo de siempre, aunque desde rc.2.8 su
+RS-2 (un `expect` sin `invariante:`) también lo ve `rs_2_*`. Es la primera
+medición: sin control, porque la kata no existe en la versión anterior.
+
+| Kata | Configuración | Modelo | Aceptación | Costo | Turnos | Peticiones | Entrada | Salida | Caché leída | Caché escrita | Resultados de herramientas (caracteres) | Archivos leídos | Del harness | Bloqueos de hooks |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| review-blind | 1.0.0-review-blind | claude-haiku-5-5 | 3/3 | $0.24 ($0.21–$0.26) | 2 | 6 | 4 | 1k (1k–1k) | 28k | 15k (14k–15k) | 26k (26k–30k) | 0 (0–3) | 0 | 0 |
+
+Las cinco violaciones, con su causa, en las 3 corridas. La aceptación mide
+recall: un reporte que pone cada ID en cada archivo sin la causa no pasa, pero
+los hallazgos de más no restan.
 
 ### Candidata 1.0.0-rc.5 (contra 1.0.0-rc.4)
 

@@ -1,0 +1,99 @@
+diff --git a/contexts/communities/api/src/create_community.rs b/contexts/communities/api/src/create_community.rs
+index 7da60c6..7d83c86 100644
+--- a/contexts/communities/api/src/create_community.rs
++++ b/contexts/communities/api/src/create_community.rs
+@@ -50,6 +50,17 @@ pub(crate) async fn handle(
+         return Problem::unauthorized().into_response();
+     };
+ 
++    let first_word = body
++        .name
++        .split_whitespace()
++        .next()
++        .expect("invariante: el nombre trae al menos una palabra");
++    if body.is_public && first_word.len() == body.name.trim().len() {
++        return Problem::validation("a public community needs a name of two words or more")
++            .with_code(codes::INVALID_COMMUNITY_NAME)
++            .into_response();
++    }
++
+     let command = CreateCommunityCommand {
+         owner_id: identity.account_id,
+         slug: body.slug,
+diff --git a/contexts/communities/application/src/commands/create_community/handler.rs b/contexts/communities/application/src/commands/create_community/handler.rs
+index c03b094..c63c743 100644
+--- a/contexts/communities/application/src/commands/create_community/handler.rs
++++ b/contexts/communities/application/src/commands/create_community/handler.rs
+@@ -150,7 +150,7 @@ mod tests {
+         CreateCommunityHandler::new(
+             repository.clone(),
+             moderation.clone(),
+-            Arc::new(FixedIdGeneratorAdapter("c-1")),
++            Arc::new(FixedIdGeneratorAdapter::new("c-1")),
+             events.clone(),
+         )
+     }
+diff --git a/contexts/communities/application/src/testing.rs b/contexts/communities/application/src/testing.rs
+index a1a5284..4d86f5d 100644
+--- a/contexts/communities/application/src/testing.rs
++++ b/contexts/communities/application/src/testing.rs
+@@ -286,11 +286,30 @@ impl CommunityEventPublisher for SpyCommunityEventAdapter {
+     }
+ }
+ 
+-pub struct FixedIdGeneratorAdapter(pub &'static str);
++pub struct FixedIdGeneratorAdapter {
++    base: &'static str,
++    issued: std::sync::atomic::AtomicUsize,
++}
++
++impl FixedIdGeneratorAdapter {
++    pub fn new(base: &'static str) -> Self {
++        Self {
++            base,
++            issued: std::sync::atomic::AtomicUsize::new(0),
++        }
++    }
++}
+ 
+ impl IdGenerator for FixedIdGeneratorAdapter {
+     fn next_id(&self) -> String {
+-        self.0.to_string()
++        let n = self
++            .issued
++            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
++        if n == 0 {
++            self.base.to_string()
++        } else {
++            format!("{}-{n}", self.base)
++        }
+     }
+ }
+ 
+diff --git a/contexts/communities/domain/src/value_objects/community_name.rs b/contexts/communities/domain/src/value_objects/community_name.rs
+index 0260565..1ac51f3 100644
+--- a/contexts/communities/domain/src/value_objects/community_name.rs
++++ b/contexts/communities/domain/src/value_objects/community_name.rs
+@@ -6,7 +6,7 @@ pub struct CommunityName(String);
+ 
+ impl CommunityName {
+     pub const MIN: usize = 3;
+-    pub const MAX: usize = 64;
++    pub const MAX: usize = 48;
+ 
+     pub fn new(value: String) -> Result<Self, InvalidCommunityName> {
+         let trimmed = value.trim();
+diff --git a/contexts/communities/infrastructure/src/in_memory_community.rs b/contexts/communities/infrastructure/src/in_memory_community.rs
+index dca0eea..5a22959 100644
+--- a/contexts/communities/infrastructure/src/in_memory_community.rs
++++ b/contexts/communities/infrastructure/src/in_memory_community.rs
+@@ -28,7 +28,8 @@ impl CommunityRepository for InMemoryCommunityAdapter {
+     ) -> BoxFuture<'a, Result<Option<Community>, Fault>> {
+         let result = self
+             .store()
+-            .map(|store| store.values().find(|c| c.slug() == slug).cloned());
++            .map(|store| store.values().find(|c| c.slug() == slug).cloned())
++            .or(Ok(None));
+         Box::pin(ready(result))
+     }
+ 

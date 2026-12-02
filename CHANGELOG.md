@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.0-rc.5.11 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.9 (sin cambios), `craft-web` 1.0.0-rc.1
+(sin cambios).
+
+### Agregado
+- **Kata `review-blind`** (VER-1): mide a `architecture-reviewer` en lo que
+  solo él puede ver. Su diff pasa clippy, los tests y todo
+  `tools/architecture`, y planta negocio en un handler de api (HEX-7), un
+  `Fault` convertido en `Ok(None)` (ERR-1/ERR-3), un doble `Fixed` con estado
+  (TDD-2), un `expect("invariante: …")` sobre la entrada del usuario (RS-2) y
+  un límite cambiado sin test (TDD-1) (kumenity, propuesta P4-12).
+
+### Katas
+- `review-blind` (primera medición, sin control): 3/3, las cinco violaciones
+  con su causa en las 3 corridas; $0.24 ($0.21–$0.26), 2 turnos.
+
 ## 1.0.0-rc.5.10 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.9 (sin cambios), `craft-web` 1.0.0-rc.1
