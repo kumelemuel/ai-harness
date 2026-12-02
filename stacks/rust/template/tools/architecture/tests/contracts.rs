@@ -15,9 +15,12 @@
 
 mod common;
 
-use common::{Crate, Layer, assert_no_violations, crates, parse, relative, rust_files, snake_case};
+use common::{
+    Crate, Layer, assert_no_violations, crates, crates_at, declared_dependencies, parse, relative,
+    rust_files, snake_case, workspace_members_at,
+};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use syn::visit::Visit;
 
 const DOUBLE_PREFIXES: &[&str] = &["Fake", "Fixed", "Stub", "Spy"];
@@ -411,4 +414,243 @@ mod helpers {
             "pub trait P { fn f(&self) -> BoxFuture<'_, Result<u8, Fault>>; }"
         )));
     }
+}
+
+/// Violaciones de la feature `testing` en el workspace de `root` (la raíz y
+/// cada miembro), y cuántas activaciones de `testing` revisó. Solo cuenta la
+/// `testing` de un crate del workspace: la de un crate externo no es la del
+/// harness.
+fn testing_feature_violations(root: &Path) -> (Vec<String>, usize) {
+    fn activates_testing(value: &toml::Value) -> bool {
+        value
+            .get("features")
+            .and_then(|f| f.as_array())
+            .is_some_and(|f| f.iter().any(|f| f.as_str() == Some("testing")))
+    }
+    let members = workspace_members_at(root);
+    let workspace = common::workspace_dependencies_at(root);
+    let internal: BTreeSet<String> = members
+        .iter()
+        .filter_map(|(_, m)| m.get("package")?.get("name")?.as_str().map(str::to_string))
+        .collect();
+    let mut violations = Vec::new();
+    let mut activations = 0;
+
+    // La raíz: lo que declara `[workspace.dependencies]` lo hereda cada miembro,
+    // en cualquier sección.
+    let root_file = relative(&root.join("Cargo.toml"));
+    for (key, value) in &workspace {
+        let package = value.get("package").and_then(|p| p.as_str()).unwrap_or(key);
+        if activates_testing(value) && internal.contains(package) {
+            activations += 1;
+            violations.push(format!(
+                "{root_file}: `{key}` activa la feature `testing` en [workspace.dependencies]: \
+                 la hereda cada miembro, también en [dependencies]; va en el \
+                 [dev-dependencies] del miembro"
+            ));
+        }
+    }
+
+    for (dir, manifest) in &members {
+        let file = relative(&dir.join("Cargo.toml"));
+        // Clave del manifiesto → paquete real (renombres y herencia).
+        let declared: Vec<(String, String, toml::Value)> = declared_dependencies(manifest);
+        let packages = common::dependency_names(manifest, &workspace);
+        let mut package_of: BTreeMap<String, String> = BTreeMap::new();
+        for ((section, key, value), package) in declared.into_iter().zip(packages) {
+            package_of.insert(key.clone(), package.clone());
+            if !activates_testing(&value) || !internal.contains(&package) {
+                continue;
+            }
+            activations += 1;
+            if !section.ends_with("dev-dependencies") {
+                violations.push(format!(
+                    "{file}: `{key}` activa la feature `testing` en [{section}]: va en \
+                     [dev-dependencies]"
+                ));
+            }
+        }
+        let features = manifest.get("features").and_then(|f| f.as_table());
+        for (name, enabled) in features.into_iter().flatten() {
+            let enabled = enabled.as_array().into_iter().flatten();
+            for entry in enabled.filter_map(|e| e.as_str()) {
+                // `testing` (la propia) o `dep/testing`, `dep?/testing`.
+                let ours = match entry.split_once('/') {
+                    None => entry == "testing",
+                    Some((dep, feature)) => {
+                        feature == "testing"
+                            && package_of
+                                .get(dep.trim_end_matches('?'))
+                                .is_some_and(|p| internal.contains(p))
+                    }
+                };
+                if !ours {
+                    continue;
+                }
+                activations += 1;
+                if name != "testing" {
+                    violations.push(format!(
+                        "{file}: la feature `{name}` activa `{entry}`: solo la feature \
+                         `testing` la reenvía"
+                    ));
+                }
+            }
+        }
+    }
+    (violations, activations)
+}
+
+/// TDD-2: la feature `testing` (dobles y baterías de contrato, con `expect` y
+/// métodos `pub` de prueba) solo se activa para los tests: en
+/// `[dev-dependencies]`, o reenviada por la feature `testing` de otro crate.
+/// En `[dependencies]` o desde otra feature (`default`), llegaría a producción.
+#[test]
+fn tdd_2_testing_feature_only_in_dev_dependencies() {
+    let (violations, activations) = testing_feature_violations(&common::root());
+
+    assert_no_violations(
+        "tdd_2_testing_feature_only_in_dev_dependencies",
+        "TDD-2: la feature `testing` se activa solo en [dev-dependencies] (o desde la \
+         feature `testing`)",
+        &[("activaciones de la feature `testing`", activations)],
+        violations,
+    );
+}
+
+#[test]
+fn tdd_2_testing_feature_is_checked_in_layered_contexts() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, activations) = testing_feature_violations(&fixture);
+
+    // Violación: la raíz, iam-api en [dependencies] e iam-application en
+    // `default`. Cuentan pero no son violación: el de [dev-dependencies] de
+    // iam-infrastructure y el reenvío de billing-api. No se cuentan: la feature
+    // `testing` de un crate externo (`proptest`), en [dependencies] o reenviada.
+    assert_eq!(activations, 5, "{violations:#?}");
+    let base = "tools/architecture/tests/fixtures/layered";
+    assert_eq!(
+        violations,
+        [
+            format!(
+                "{base}/Cargo.toml: `billing-application` activa la feature `testing` en \
+                 [workspace.dependencies]: la hereda cada miembro, también en [dependencies]; \
+                 va en el [dev-dependencies] del miembro"
+            ),
+            format!(
+                "{base}/contexts/iam/api/Cargo.toml: `iam-application` activa la feature \
+                 `testing` en [dependencies]: va en [dev-dependencies]"
+            ),
+            format!(
+                "{base}/contexts/iam/application/Cargo.toml: la feature `default` activa \
+                 `testing`: solo la feature `testing` la reenvía"
+            ),
+        ]
+    );
+}
+
+/// Violaciones de `mod testing` sin el `cfg` de los tests en los crates de
+/// `all`, y cuántos `mod testing` revisó.
+fn testing_module_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    /// `cfg` admitidos, sin espacios.
+    const GATES: &[&str] = &[
+        "test",
+        "feature=\"testing\"",
+        "any(test,feature=\"testing\")",
+        "any(feature=\"testing\",test)",
+    ];
+    fn gated(attrs: &[syn::Attribute]) -> bool {
+        attrs.iter().any(|a| match &a.meta {
+            syn::Meta::List(list) if list.path.is_ident("cfg") => {
+                let predicate: String = list.tokens.to_string().split_whitespace().collect();
+                GATES.contains(&predicate.as_str())
+            }
+            _ => false,
+        })
+    }
+    /// `mod testing` de `items` y de sus módulos en línea, salvo los que tienen
+    /// el `cfg` de los tests (ya lo cubre el del padre): `(línea, con el cfg de
+    /// los tests)`. Un `mod x;` de archivo no se sigue: su `testing` se revisa
+    /// en su archivo, sin el `cfg` del padre.
+    fn modules(items: &[syn::Item], found: &mut Vec<(usize, bool)>) {
+        for item in items {
+            let syn::Item::Mod(m) = item else {
+                continue;
+            };
+            if m.ident == "testing" {
+                found.push((m.mod_token.span.start().line, gated(&m.attrs)));
+            } else if !gated(&m.attrs)
+                && let Some((_, inner)) = &m.content
+            {
+                modules(inner, found);
+            }
+        }
+    }
+
+    let mut violations = Vec::new();
+    let mut count = 0;
+    for krate in all {
+        for path in krate.files("src") {
+            let mut found = Vec::new();
+            modules(&parse(&path).items, &mut found);
+            count += found.len();
+            for (line, _) in found.into_iter().filter(|(_, ok)| !ok) {
+                violations.push(format!(
+                    "{}:{line}: `mod testing` sin `#[cfg(test)]`, `#[cfg(feature = \"testing\")]` \
+                     ni `#[cfg(any(test, feature = \"testing\"))]`: sus dobles y baterías \
+                     llegarían a producción",
+                    relative(&path)
+                ));
+            }
+        }
+    }
+    (violations, count)
+}
+
+/// TDD-2: cada `mod testing` se compila solo para los tests: `#[cfg(test)]`,
+/// `#[cfg(feature = "testing")]` o `#[cfg(any(test, feature = "testing"))]`.
+/// Sin ese `cfg`, los dobles y baterías llegan a producción aunque la feature
+/// se active bien.
+#[test]
+fn tdd_2_testing_modules_are_gated() {
+    let (violations, modules) = testing_module_violations(&crates());
+
+    assert_no_violations(
+        "tdd_2_testing_modules_are_gated",
+        "TDD-2: cada `mod testing` lleva `#[cfg(test)]`, `#[cfg(feature = \"testing\")]` o \
+         `#[cfg(any(test, feature = \"testing\"))]`",
+        &[("módulos `testing`", modules)],
+        violations,
+    );
+}
+
+#[test]
+fn tdd_2_testing_modules_are_checked_in_layered_contexts() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, modules) = testing_module_violations(&crates_at(&fixture));
+
+    // Violación: sin `cfg` (billing-application), con otro `cfg` (iam-domain)
+    // y dentro de un módulo en línea sin `cfg` o con uno que no es el de los
+    // tests (kernel). Cuentan pero no son violación: iam-application (`any(test,
+    // feature)`) e iam-api (`test`). No se revisa: el de dentro de un módulo con
+    // `cfg(test)`.
+    assert_eq!(modules, 6, "{violations:#?}");
+    let shown: Vec<&str> = violations
+        .iter()
+        .map(|v| v.rsplit("fixtures/layered/").next().unwrap_or(v))
+        .collect();
+    let rule = "`mod testing` sin `#[cfg(test)]`, `#[cfg(feature = \"testing\")]` ni \
+                `#[cfg(any(test, feature = \"testing\"))]`: sus dobles y baterías llegarían a \
+                producción";
+    assert_eq!(
+        shown,
+        [
+            format!("kernel/src/lib.rs:22: {rule}"),
+            format!("kernel/src/lib.rs:29: {rule}"),
+            format!("contexts/billing/application/src/lib.rs:35: {rule}"),
+            format!("contexts/iam/domain/src/lib.rs:14: {rule}"),
+        ],
+        "{violations:#?}"
+    );
 }

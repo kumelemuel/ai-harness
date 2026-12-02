@@ -5,3 +5,12 @@ name = "iam-application"
 kernel.workspace = true
 iam-domain.workspace = true
 axum.workspace = true
+# Un crate externo con una feature `testing`: no es la del harness, no cuenta.
+proptest = { version = "1", features = ["testing"] }
+
+# tdd_2_testing_feature_is_checked_in_layered_contexts: `default` activa
+# `testing` en cada build.
+[features]
+default = ["testing"]
+extras = ["proptest/testing"]
+testing = []

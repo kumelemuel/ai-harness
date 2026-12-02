@@ -3,3 +3,7 @@ name = "billing-api"
 
 [dependencies]
 billing-application.workspace = true
+
+# La feature `testing` reenvía la de otro crate: no cuenta.
+[features]
+testing = ["billing-application/testing"]

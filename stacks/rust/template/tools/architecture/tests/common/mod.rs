@@ -386,11 +386,15 @@ pub fn expand_members(root: &Path, workspace_manifest: &toml::Table) -> Vec<Path
 /// Cada miembro del workspace con su manifiesto, según `[workspace] members`:
 /// también los contextos legacy y los crates que [`crates`] no clasifica.
 pub fn workspace_members() -> Vec<(PathBuf, toml::Table)> {
-    let root = root();
+    workspace_members_at(&root())
+}
+
+/// [`workspace_members`] sobre un workspace cualquiera (los tests lo usan con fixtures).
+pub fn workspace_members_at(root: &Path) -> Vec<(PathBuf, toml::Table)> {
     let text =
         fs::read_to_string(root.join("Cargo.toml")).expect("invariante: Cargo.toml raíz legible");
     let manifest: toml::Table = text.parse().expect("invariante: Cargo.toml raíz válido");
-    expand_members(&root, &manifest)
+    expand_members(root, &manifest)
         .into_iter()
         .map(|dir| {
             let text =

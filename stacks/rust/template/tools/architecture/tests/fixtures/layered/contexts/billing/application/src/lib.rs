@@ -30,3 +30,6 @@ pub struct Invalid {
     pub field: Field,
     pub hint: u8,
 }
+
+// tdd_2_testing_modules_are_checked_in_layered_contexts: sin `cfg`.
+pub mod testing;
