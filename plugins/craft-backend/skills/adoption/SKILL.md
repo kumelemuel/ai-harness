@@ -100,7 +100,11 @@ del stack (en Rust, `rust-stack`). **Cárgalas antes de tocar código.**
   compilar: declaraciones de módulo, imports y manifiestos que lo nombran.
   Reunir archivos, partirlos o cambiar lo que dicen va en otro commit, antes o
   después. Así la revisión del movimiento es mecánica, y el trinquete (que no
-  sigue los movimientos) no pierde una violación por el camino.
+  sigue los movimientos) no pierde una violación por el camino. Verifícalo con
+  `python3 "${CLAUDE_SKILL_DIR}/scripts/check_moves.py" [<commit>]`, y anota su
+  salida en el PR. Partir un crate legacy en crates por capa es un movimiento
+  con más cambios de rutas: sigue la receta del README del stack («Separar un
+  contexto legacy en crates por capa») y verifica con `--split-legacy`.
 - La red de seguridad (tests de caracterización) no se modifica, salvo los
   cambios de contrato de §5.5 para esta rebanada.
 - Sigue el "Ritual de rebanada" de §5.1 (commits, limpieza). Si falta, usa la
