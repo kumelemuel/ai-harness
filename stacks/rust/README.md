@@ -672,7 +672,11 @@ se migra. `tools/architecture` trae un modo legacy, en
   las capas virtuales, porque comparten el nombre del crate (también falla un
   `apps/api` central que monte un contexto legacy). Un reexporte del dominio
   desde `lib.rs` (`pub use domain::Account` y luego `crate::Account`) no se
-  detecta.
+  detecta. Tampoco por capa: HEX-6 trata un reexporte del crate de
+  dominio en application (`pub use iam_domain as domain;`) como application,
+  así que con un homónimo en application da una violación. Se nombra el crate
+  de dominio por su nombre (`iam_domain::…`); el reexporte, además, abre a
+  `api` el dominio a través de application (HEX-1).
 - **Se borra al terminar:** cuando no queda ningún contexto legacy y el kernel
   está en `kernel/`, se borran:
   - `tests/common/legacy.rs`, `tests/legacy.rs`, `tests/fixtures/legacy/` y
