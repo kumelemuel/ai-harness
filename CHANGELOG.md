@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.0.0-rc.5.5 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.5, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Los extractores `Extension` van en `Option`** (ERR-4, VER-1):
+  `err_4_extensions_are_optional` rechaza un parámetro `Extension<T>` sin
+  envolver en api y en el borde. Si falta la capa que lo inserta (la identidad
+  sin el middleware), axum responde 500 sin pasar por `unexpected` ni por el
+  `FaultReporter`; el handler la recibe en `Option` (o `Result`) y responde su
+  ausencia: el error del contrato si es de negocio (la identidad, 401),
+  `unexpected` si es de cableado. Es la propuesta para `AuthenticatedAccount`,
+  generalizada a cualquier `Extension` (kumenity, propuesta P4-2).
+
+### Cambiado
+- Para sincronizar: un test nuevo en `tests/errors.rs`, con material en la
+  plantilla. Ninguna clave existente cambia. `TestOnly`, `requires_test` y
+  `mentions_test` pasan de `tests/output.rs` a `tests/common/mod.rs`, con
+  `TestCode`, que la regla nueva comparte.
+
 ## 1.0.0-rc.5.4 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.4, `craft-web` 1.0.0-rc.1 (sin cambios).

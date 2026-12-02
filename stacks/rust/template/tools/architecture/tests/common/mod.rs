@@ -782,3 +782,170 @@ pub fn snake_case(name: &str) -> String {
     }
     out
 }
+
+/// ¿El atributo es un `cfg` que exige `test`? `cfg(test)` y `cfg(all(…, test, …))`
+/// sí; `cfg(any(test, feature = "testing"))` no, porque compila sin `test`.
+pub fn requires_test(attr: &syn::Attribute) -> bool {
+    fn predicate(meta: &syn::Meta) -> bool {
+        match meta {
+            syn::Meta::Path(p) => p.is_ident("test"),
+            syn::Meta::List(l) if l.path.is_ident("all") => l
+                .parse_args_with(
+                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                )
+                .is_ok_and(|args| args.iter().any(predicate)),
+            _ => false,
+        }
+    }
+    attr.path().is_ident("cfg")
+        && attr
+            .parse_args::<syn::Meta>()
+            .is_ok_and(|meta| predicate(&meta))
+}
+
+/// Rangos de líneas bajo `#[cfg(test)]` y archivos de módulos `#[cfg(test)] mod x;`.
+pub struct TestOnly<'a> {
+    pub file: &'a Path,
+    pub lines: Vec<(usize, usize)>,
+    pub files: Vec<PathBuf>,
+    /// Qué `cfg` marca código de test: `requires_test` (solo compila con
+    /// `test`) o `mentions_test` (también los dobles de `feature = "testing"`).
+    pub is_test: fn(&syn::Attribute) -> bool,
+}
+
+/// ¿El atributo es un `cfg` que menciona `test`, también dentro de `any`?
+/// `cfg(any(test, feature = "testing"))` sí: son los dobles.
+pub fn mentions_test(attr: &syn::Attribute) -> bool {
+    fn has_test(tokens: proc_macro2::TokenStream) -> bool {
+        tokens.into_iter().any(|t| match t {
+            proc_macro2::TokenTree::Ident(i) => i == "test",
+            proc_macro2::TokenTree::Group(g) => has_test(g.stream()),
+            _ => false,
+        })
+    }
+    attr.path().is_ident("cfg")
+        && attr
+            .meta
+            .require_list()
+            .is_ok_and(|l| has_test(l.tokens.clone()))
+}
+
+impl TestOnly<'_> {
+    fn mark(&mut self, attrs: &[syn::Attribute], span: proc_macro2::Span) {
+        if attrs.iter().any(self.is_test) {
+            self.lines.push((span.start().line, span.end().line));
+        }
+    }
+
+    /// Directorio donde viven los submódulos de este archivo.
+    fn module_dir(&self) -> PathBuf {
+        let dir = self
+            .file
+            .parent()
+            .expect("invariante: archivo en un directorio");
+        match self.file.file_stem().and_then(|s| s.to_str()) {
+            Some("lib" | "main" | "mod") => dir.to_path_buf(),
+            Some(stem) => dir.join(stem),
+            None => dir.to_path_buf(),
+        }
+    }
+}
+
+impl<'ast> syn::visit::Visit<'ast> for TestOnly<'_> {
+    fn visit_item(&mut self, node: &'ast syn::Item) {
+        let attrs = match node {
+            syn::Item::Const(i) => &i.attrs,
+            syn::Item::Enum(i) => &i.attrs,
+            syn::Item::Fn(i) => &i.attrs,
+            syn::Item::Impl(i) => &i.attrs,
+            syn::Item::Macro(i) => &i.attrs,
+            syn::Item::Mod(i) => &i.attrs,
+            syn::Item::Static(i) => &i.attrs,
+            syn::Item::Struct(i) => &i.attrs,
+            syn::Item::Trait(i) => &i.attrs,
+            syn::Item::Use(i) => &i.attrs,
+            _ => {
+                syn::visit::visit_item(self, node);
+                return;
+            }
+        };
+        self.mark(attrs, syn::spanned::Spanned::span(node));
+        if let syn::Item::Mod(m) = node
+            && m.content.is_none()
+            && attrs.iter().any(self.is_test)
+        {
+            let dir = self.module_dir();
+            let name = m.ident.to_string();
+            self.files.push(dir.join(format!("{name}.rs")));
+            self.files.push(dir.join(&name)); // `x/mod.rs` y los submódulos de `x.rs`
+        }
+        syn::visit::visit_item(self, node);
+    }
+
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        self.mark(&node.attrs, syn::spanned::Spanned::span(node));
+        syn::visit::visit_impl_item_fn(self, node);
+    }
+
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        self.mark(&node.attrs, syn::spanned::Spanned::span(node));
+        syn::visit::visit_trait_item_fn(self, node);
+    }
+
+    fn visit_stmt(&mut self, node: &'ast syn::Stmt) {
+        if let syn::Stmt::Local(l) = node {
+            self.mark(&l.attrs, syn::spanned::Spanned::span(node));
+        } else if let syn::Stmt::Macro(m) = node {
+            self.mark(&m.attrs, syn::spanned::Spanned::span(node));
+        }
+        syn::visit::visit_stmt(self, node);
+    }
+}
+
+/// Lo que compila solo con `test` en los archivos de un crate (`files`, sus
+/// `src`): los archivos enteros (`#![cfg(test)]` y los de un `#[cfg(test)] mod
+/// x;`) y, en los demás, los rangos de líneas bajo un `cfg` de test.
+pub struct TestCode {
+    files: Vec<PathBuf>,
+    lines: BTreeMap<PathBuf, Vec<(usize, usize)>>,
+}
+
+impl TestCode {
+    pub fn of(files: &[PathBuf], is_test: fn(&syn::Attribute) -> bool) -> Self {
+        use syn::visit::Visit;
+        let mut code = Self {
+            files: Vec::new(),
+            lines: BTreeMap::new(),
+        };
+        for file in files {
+            let syntax = parse(file);
+            if syntax.attrs.iter().any(is_test) {
+                code.files.push(file.clone());
+            }
+            let mut test_only = TestOnly {
+                file,
+                lines: Vec::new(),
+                files: Vec::new(),
+                is_test,
+            };
+            test_only.visit_file(&syntax);
+            code.files.append(&mut test_only.files);
+            code.lines.insert(file.clone(), test_only.lines);
+        }
+        code
+    }
+
+    /// ¿El archivo entero es de test?
+    pub fn is_test_file(&self, file: &Path) -> bool {
+        self.files.iter().any(|t| file.starts_with(t))
+    }
+
+    /// ¿La línea de `file` es de test?
+    pub fn is_test_line(&self, file: &Path, line: usize) -> bool {
+        self.is_test_file(file)
+            || self
+                .lines
+                .get(file)
+                .is_some_and(|l| l.iter().any(|(a, b)| (*a..=*b).contains(&line)))
+    }
+}

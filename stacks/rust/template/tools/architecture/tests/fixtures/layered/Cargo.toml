@@ -3,7 +3,7 @@
 # el modo legacy no deje una regla sin un test que pruebe que detecta. No es
 # miembro de ningún workspace real; los tests solo lo leen.
 [workspace]
-members = ["kernel", "infrastructure/*", "contexts/*/*"]
+members = ["kernel", "edge/*", "infrastructure/*", "contexts/*/*"]
 
 [workspace.dependencies]
 kernel = { path = "kernel" }
