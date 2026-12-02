@@ -1,3 +1,5 @@
+pub mod trace;
+
 pub struct Fault;
 
 /// Dominio del kernel (`kernel::domain`): para los contratos es dominio.
