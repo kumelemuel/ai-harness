@@ -356,6 +356,7 @@ fn hex_2_core_imports_name_each_external_crate_once() {
     assert_eq!(violations, expected);
 }
 
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_2_core_imports_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

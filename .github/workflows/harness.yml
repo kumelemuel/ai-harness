@@ -76,6 +76,13 @@ jobs:
       - run: cargo test --workspace
         env:
           ARCH_REQUIRE_MATERIAL: "1"
+      # Sin el modo legacy: cada detector tiene que seguir probado por su
+      # fixture por capas (tests/fixtures/layered), para que un proyecto pueda
+      # borrar el modo legacy sin quedarse con reglas que no prueban que detectan.
+      - run: cargo clippy -p architecture --all-targets --no-default-features -- -D warnings
+      - run: cargo test -p architecture --no-default-features
+        env:
+          ARCH_REQUIRE_MATERIAL: "1"
 
   # Un lint nuevo llega a nightly unas 12 semanas antes que a stable. Los
   # proyectos que adoptan la plantilla suelen fijar un nightly (rustfmt con

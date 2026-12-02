@@ -573,6 +573,7 @@ fn hex_4_a_unit_response_is_one_violation() {
 }
 
 /// En legacy, `commands/` es `src/application/commands`.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_4_use_case_signatures_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
@@ -712,12 +713,13 @@ struct DomainNames {
     local: Vec<String>,
     /// `use {ctx}_domain::…::*`: cualquier nombre podría venir del dominio.
     glob: bool,
-    /// legacy: ruta del módulo del archivo (`["application", "commands", …]`),
-    /// para resolver `super::` y `self::` contra `crate::`.
+    /// Ruta del módulo del archivo (`["ports", "outbound"]`, o
+    /// `["application", "commands", …]` en legacy), para resolver `super::` y
+    /// `self::` contra `crate::`. HEX-6 la usa también por capa.
     module: Option<Vec<String>>,
 }
 
-/// legacy: ruta de módulo de `file` dentro de `src` (sin `mod`, `lib` ni `main`).
+/// Ruta de módulo de `file` dentro de `src` (sin `mod`, `lib` ni `main`).
 fn module_path(src: &Path, file: &Path) -> Vec<String> {
     let relative = file.strip_prefix(src).unwrap_or(file).with_extension("");
     relative
@@ -728,7 +730,7 @@ fn module_path(src: &Path, file: &Path) -> Vec<String> {
 }
 
 impl DomainNames {
-    /// legacy: ruta absoluta (`crate::…`) de una que empieza por `super` o `self`.
+    /// Ruta absoluta (`crate::…`) de una que empieza por `super` o `self`.
     fn absolute(&self, path: &[String]) -> Vec<String> {
         let Some(module) = &self.module else {
             return path.to_vec();
@@ -907,7 +909,7 @@ fn domain_crate_of(application: &Crate, all: &[Crate]) -> Option<Vec<String>> {
         .iter()
         .find(|c| c.layer == Layer::Domain && c.context == application.context)?;
     // legacy: el dominio es un módulo del mismo crate.
-    if application.legacy {
+    if application.is_legacy() {
         return Some(vec!["crate".into(), "domain".into()]);
     }
     application
@@ -931,7 +933,9 @@ fn contract_violations(all: &[Crate]) -> (Vec<String>, usize) {
         };
         for path in app.files("src") {
             let syntax = parse(&path);
-            let module = app.legacy.then(|| module_path(&app.dir.join("src"), &path));
+            let module = app
+                .is_legacy()
+                .then(|| module_path(&app.dir.join("src"), &path));
             let names = DomainNames::of(&krate, &kernel, module, &syntax);
             let file = relative(&path);
             let in_cases = is_under(&path, app, &["src/commands", "src/queries"]);
@@ -1416,6 +1420,7 @@ fn hex_8_capability_adapters_are_checked_in_layered_contexts() {
 
 /// En legacy, la capa virtual `infrastructure` es de un contexto, y un alias
 /// del import no esconde la capacidad.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_8_capability_adapters_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
@@ -1512,16 +1517,16 @@ fn driving_import_violations(all: &[Crate]) -> (Vec<String>, usize) {
             };
             let other_legacy = all
                 .iter()
-                .filter(|c| c.layer == layer && c.legacy && c.context != api.context)
+                .filter(|c| c.layer == layer && c.is_legacy() && c.context != api.context)
                 .flat_map(|c| extern_names(api, c))
                 .map(|name| vec![name, module.to_string()]);
-            if api.legacy {
+            if api.is_legacy() {
                 return std::iter::once(vec!["crate".into(), module.into()])
                     .chain(other_legacy)
                     .collect();
             }
             all.iter()
-                .filter(|c| c.layer == layer && !c.legacy)
+                .filter(|c| c.layer == layer && !c.is_legacy())
                 .filter(|c| api.context.is_none() || c.context == api.context)
                 .map(|c| vec![c.name.replace('-', "_")])
                 .chain(other_legacy)
@@ -1549,7 +1554,9 @@ fn driving_import_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 continue;
             }
             files += 1;
-            let module = api.legacy.then(|| module_path(&api.dir.join("src"), &path));
+            let module = api
+                .is_legacy()
+                .then(|| module_path(&api.dir.join("src"), &path));
             let resolver = DomainNames {
                 root: Vec::new(),
                 kernel_domain: Vec::new(),
@@ -1655,7 +1662,7 @@ fn outbound_type_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 .any(|c| matches!(c.as_os_str().to_str(), Some("testing" | "testing.rs")))
         };
         // Raíz de application tal como la escribe un archivo del crate.
-        let own_root: Vec<String> = if app.legacy {
+        let own_root: Vec<String> = if app.is_legacy() {
             vec!["crate".into(), "application".into()]
         } else {
             vec!["crate".into()]
@@ -1689,7 +1696,7 @@ fn outbound_type_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 local: Vec::new(),
                 glob: false,
                 module: module.map(|m| {
-                    if app.legacy {
+                    if app.is_legacy() {
                         [vec!["application".to_string()], m].concat()
                     } else {
                         m
@@ -1814,6 +1821,7 @@ fn hex_1_driving_adapters_are_checked_in_layered_contexts() {
     );
 }
 
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_1_driving_adapters_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
@@ -1840,6 +1848,7 @@ fn hex_1_driving_adapters_are_checked_in_legacy_contexts() {
 
 /// Un `api` separado (o central) tampoco nombra un contexto legacy, con el
 /// nombre que el código le da: la clave renombrada o el `[lib] name`.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_1_driving_adapters_see_other_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mixed");
@@ -1878,6 +1887,7 @@ fn hex_6_outbound_port_types_are_checked_in_layered_contexts() {
     assert!(violations[1].contains("`Salt`"), "{violations:#?}");
 }
 
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_6_outbound_port_types_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");
@@ -2194,6 +2204,7 @@ fn hex_4_contracts_are_checked_in_layered_contexts() {
 
 /// legacy: en un contexto legacy, el dominio de application es `crate::domain`: HEX-4
 /// lo revisa igual que a un crate `{ctx}-domain`.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_4_contracts_are_checked_in_legacy_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

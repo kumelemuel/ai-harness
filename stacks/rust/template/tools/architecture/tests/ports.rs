@@ -233,6 +233,7 @@ fn hex_3_domain_io_is_checked_in_layered_contexts() {
 
 /// legacy: con `shared/` como kernel, `shared::Fault` en el dominio es una
 /// primitiva de E/S igual que `kernel::Fault`.
+#[cfg(feature = "legacy")]
 #[test]
 fn hex_3_sees_the_legacy_kernel() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

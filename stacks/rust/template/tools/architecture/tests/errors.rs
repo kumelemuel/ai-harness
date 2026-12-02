@@ -697,6 +697,7 @@ fn err_4_driving_folds_are_checked_in_layered_contexts() {
     assert_billing_catch_alls(&violations, folds);
 }
 
+#[cfg(feature = "legacy")]
 #[test]
 fn err_4_driving_folds_are_checked_in_legacy_contexts() {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/legacy");

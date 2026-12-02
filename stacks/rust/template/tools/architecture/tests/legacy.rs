@@ -1,5 +1,6 @@
 //! Modo legacy (adopción): un crate por contexto con las capas como módulos, y
 //! `shared/` como kernel. Se borra cuando no queda legacy (README del stack).
+#![cfg(feature = "legacy")]
 
 mod common;
 
@@ -40,7 +41,7 @@ fn legacy_layers_share_the_manifest_and_have_no_tests_dir() {
 
     assert_eq!(iam.len(), 4);
     for layer in &iam {
-        assert!(layer.legacy, "{:?}", layer.layer);
+        assert!(layer.is_legacy(), "{:?}", layer.layer);
         assert_eq!(layer.name, "iam");
         assert!(layer.dependencies().iter().any(|d| d == "axum"));
         assert_eq!(layer.path("tests"), None, "{:?}", layer.layer);

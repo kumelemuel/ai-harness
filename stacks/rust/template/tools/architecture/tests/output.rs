@@ -252,7 +252,9 @@ fn err_4_driving_adapters_do_not_write_to_output() {
 }
 
 fn fixture(name: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
 }
 
 /// `archivo:línea macro`, con la ruta relativa al fixture.
@@ -287,6 +289,7 @@ fn err_4_driving_output_is_checked_in_layered_contexts() {
 }
 
 /// legacy: con `shared/` como kernel.
+#[cfg(feature = "legacy")]
 #[test]
 fn err_4_core_output_covers_the_legacy_kernel() {
     assert_eq!(
@@ -295,6 +298,7 @@ fn err_4_core_output_covers_the_legacy_kernel() {
     );
 }
 
+#[cfg(feature = "legacy")]
 #[test]
 fn err_4_driving_output_is_checked_in_legacy_contexts() {
     // `infrastructure/trace.rs` (Infrastructure) y el `#[cfg(test)]` de

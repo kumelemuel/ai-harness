@@ -4,6 +4,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// legacy: el modo legacy entero (feature `legacy` de `tools/architecture`).
+#[cfg(feature = "legacy")]
+pub mod legacy;
+
 /// Marcadores de modelo del kernel (HEX-8): abiertos, sin vocabulario de un contexto.
 /// La misma lista está en HEX-8 (`core/principles/hexagonal.md`). Es la lista de
 /// los admitidos, no la de los definidos: `kernel/src/model.rs` trae solo los que
@@ -49,13 +53,9 @@ pub struct Crate {
     /// Tests de integración de la capa: `dir/tests`. En un contexto legacy no
     /// hay: los `tests/` del crate no pertenecen a una sola capa.
     pub tests: Option<PathBuf>,
-    /// legacy: `true` si es una capa virtual de un contexto legacy.
-    pub legacy: bool,
-    /// legacy: archivo del módulo de la capa (`src/domain.rs`), si existe.
-    pub module_file: Option<PathBuf>,
-    /// legacy: submódulo que pertenece a otra capa (`infrastructure/http` es
-    /// Api, no Infrastructure).
-    pub skip: Option<PathBuf>,
+    /// legacy: `Some` si es una capa virtual de un contexto legacy.
+    #[cfg(feature = "legacy")]
+    pub legacy: Option<legacy::Module>,
     pub manifest: toml::Table,
     /// `[workspace.dependencies]` de la raíz, para resolver `dep.workspace = true`.
     pub workspace: toml::Table,
@@ -83,24 +83,23 @@ impl Crate {
     /// legacy, `files("src")` incluye el archivo del módulo y excluye el
     /// submódulo de otra capa.
     pub fn files(&self, sub: &str) -> Vec<PathBuf> {
-        let mut files: Vec<PathBuf> = self
-            .path(sub)
-            .map(|p| rust_files(&p))
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|f| {
-                // El submódulo de otra capa, como directorio o como archivo (`http.rs`).
-                !self
-                    .skip
-                    .as_ref()
-                    .is_some_and(|s| f.starts_with(s) || *f == s.with_extension("rs"))
-            })
-            .collect();
-        if sub == "src" {
-            files.extend(self.module_file.iter().filter(|f| f.is_file()).cloned());
-            files.sort();
-        }
+        let files = self.path(sub).map(|p| rust_files(&p)).unwrap_or_default();
+        #[cfg(feature = "legacy")]
+        let files = match &self.legacy {
+            Some(module) => module.files(sub, files),
+            None => files,
+        };
         files
+    }
+
+    /// `true` si es una capa virtual de un contexto legacy. Sin la feature
+    /// `legacy`, nunca: las ramas que lo preguntan son código muerto, y se
+    /// borran con el modo legacy.
+    pub fn is_legacy(&self) -> bool {
+        #[cfg(feature = "legacy")]
+        return self.legacy.is_some();
+        #[cfg(not(feature = "legacy"))]
+        false
     }
 
     /// Nombres de paquete de todas las dependencias declaradas (ver [`dependency_names`]).
@@ -226,61 +225,12 @@ fn load(dir: PathBuf, layer: Layer, context: Option<String>, workspace: &toml::T
         context,
         src: dir.join("src"),
         tests: Some(dir.join("tests")),
-        legacy: false,
-        module_file: None,
-        skip: None,
+        #[cfg(feature = "legacy")]
+        legacy: None,
         dir,
         manifest,
         workspace: workspace.clone(),
     }
-}
-
-/// legacy: directorio del kernel cuando no hay `kernel/`.
-///
-/// Todo lo marcado `legacy:` en `tools/architecture/tests` existe para adoptar
-/// el harness en un proyecto con un crate por contexto. Cuando no quede ningún
-/// contexto legacy y el kernel esté en `kernel/`, se borra todo lo marcado,
-/// más `tests/legacy.rs` y `tests/fixtures/legacy/` (README del stack).
-pub const LEGACY_KERNEL_DIR: &str = "shared";
-
-/// legacy: módulos de capa de un crate legacy, en `src/` (directorio o archivo). `infrastructure/http` es el
-/// adaptador driving: cuenta como Api, y sus archivos también como
-/// Infrastructure porque viven dentro de ese módulo.
-const LEGACY_MODULES: &[(&str, Layer)] = &[
-    ("domain", Layer::Domain),
-    ("application", Layer::Application),
-    ("infrastructure", Layer::Infrastructure),
-    ("infrastructure/http", Layer::Api),
-];
-
-/// legacy: capas virtuales de un crate legacy (un crate por contexto, con las capas
-/// como módulos). Todas comparten el manifiesto: lo que declara está
-/// disponible en cada capa, que es justo lo que HEX-1 y HEX-2 tienen que ver.
-/// No tienen `tests/`: los tests del crate no pertenecen a una sola capa.
-fn legacy_layers(whole: &Crate) -> Vec<Crate> {
-    LEGACY_MODULES
-        .iter()
-        .filter(|(module, _)| {
-            whole.src.join(module).is_dir() || whole.src.join(format!("{module}.rs")).is_file()
-        })
-        .map(|(module, layer)| Crate {
-            name: whole.name.clone(),
-            layer: *layer,
-            context: whole.context.clone(),
-            dir: whole.dir.clone(),
-            src: whole.src.join(module),
-            tests: None,
-            legacy: true,
-            module_file: Some(whole.src.join(format!("{module}.rs"))),
-            skip: LEGACY_MODULES
-                .iter()
-                .map(|(other, _)| *other)
-                .find(|other| other.starts_with(&format!("{module}/")))
-                .map(|other| whole.src.join(other)),
-            manifest: whole.manifest.clone(),
-            workspace: whole.workspace.clone(),
-        })
-        .collect()
 }
 
 /// Clasifica cada crate del workspace por su ubicación.
@@ -292,9 +242,9 @@ fn legacy_layers(whole: &Crate) -> Vec<Crate> {
 /// - `contexts/{ctx}/{domain|application|infrastructure|api}/` → capa del contexto
 /// - `apps/api/` → Api central · otros `apps/*` y `app/` → Bootstrap
 ///
-/// Legacy (ver [`LEGACY_KERNEL_DIR`]): sin `kernel/`, el kernel es `shared/`, y un
-/// contexto con `Cargo.toml` propio (`contexts/{ctx}/Cargo.toml`) se clasifica
-/// por sus módulos de capa (ver `legacy_layers`). `tools/` no se clasifica.
+/// Legacy (feature `legacy`, ver [`legacy`]): sin `kernel/`, el kernel es
+/// `shared/`, y un contexto con `Cargo.toml` propio (`contexts/{ctx}/Cargo.toml`)
+/// se clasifica por sus módulos de capa. `tools/` no se clasifica.
 pub fn crates() -> Vec<Crate> {
     crates_at(&root())
 }
@@ -303,12 +253,20 @@ pub fn crates() -> Vec<Crate> {
 pub fn crates_at(root: &Path) -> Vec<Crate> {
     let ws = workspace_dependencies_at(root);
     let load = |dir: PathBuf, layer: Layer, context: Option<String>| load(dir, layer, context, &ws);
-    // legacy: sin `kernel/`, el kernel es `LEGACY_KERNEL_DIR`.
-    let kernel = if root.join("kernel/Cargo.toml").exists() {
-        root.join("kernel")
+    let kernel = root.join("kernel");
+    // legacy: sin `kernel/`, el kernel es `legacy::KERNEL_DIR`.
+    #[cfg(feature = "legacy")]
+    let kernel = if kernel.join("Cargo.toml").exists() {
+        kernel
     } else {
-        root.join(LEGACY_KERNEL_DIR)
+        root.join(legacy::KERNEL_DIR)
     };
+    assert!(
+        kernel.join("Cargo.toml").exists(),
+        "no hay {}: sin `kernel/`, el kernel legacy (`shared/`) necesita la feature \
+         `legacy` de tools/architecture",
+        kernel.join("Cargo.toml").display()
+    );
     let mut crates = vec![load(kernel, Layer::Kernel, None)];
 
     for edge_dir in subdirs(&root.join("edge")) {
@@ -331,9 +289,17 @@ pub fn crates_at(root: &Path) -> Vec<Crate> {
             .to_string();
         // legacy: un crate por contexto, clasificado por sus módulos.
         if context_dir.join("Cargo.toml").exists() {
-            let whole = load(context_dir.clone(), Layer::Bootstrap, Some(context));
-            crates.extend(legacy_layers(&whole));
-            continue;
+            #[cfg(feature = "legacy")]
+            {
+                let whole = load(context_dir.clone(), Layer::Bootstrap, Some(context));
+                crates.extend(legacy::layers(&whole));
+                continue;
+            }
+            #[cfg(not(feature = "legacy"))]
+            panic!(
+                "contexts/{context} es un contexto legacy (un crate por contexto): \
+                 necesita la feature `legacy` de tools/architecture"
+            );
         }
         for layer_dir in subdirs(&context_dir) {
             if !layer_dir.join("Cargo.toml").exists() {
