@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.5.1 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.1, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Corregido
+- **`Problem` guarda el `StatusCode`** (ERR-1): `into_response` traducía el
+  `u16` con `unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)`, un valor por
+  defecto en lugar de un invariante. La rama era inalcanzable (`new` es
+  privado y recibe un `StatusCode`), pero un cambio futuro la habría vuelto un
+  500 sin pasar por `unexpected` ni por el `FaultReporter`. Ahora el campo es
+  `StatusCode` y se serializa como `u16`: el estado inválido no se puede
+  representar (kumenity, propuesta P4-4).
+
 ## 1.0.0-rc.5 — 2026-12-01
 
 Plugins: `craft-backend` 1.0.0-rc.5 y `craft-web` 1.0.0-rc.1 (sin cambios).
