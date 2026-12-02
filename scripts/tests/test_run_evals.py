@@ -12,8 +12,11 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -522,6 +525,183 @@ def _run(cost: float, turns: int, output: int, files: int, passed: bool) -> dict
         "hook_blocks": {},
         "acceptance": {"passed": passed, "checks": {"check": passed}},
     }
+
+
+class PruneCache(unittest.TestCase):
+    """Al arrancar una ronda, el runner borra lo pesado de las rondas viejas:
+    el `CARGO_TARGET_DIR` de cada etiqueta, sus directorios de trabajo y las
+    copias del harness que ninguna etiqueta que queda usa. La antigüedad sale
+    de `.last-run` (la raíz de la etiqueta no cambia cuando cargo escribe
+    adentro), y una etiqueta con una ronda viva (`.active` con su PID) no se
+    borra. `runs/` queda: `review` lee de ahí el diff."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.cache = Path(self.tmp.name)
+        # Etiquetas por antigüedad de su última ronda (mayor = más vieja).
+        for age, label in enumerate(["main", "control", "vieja", "muy-vieja"]):
+            self.label(label, age)
+            (self.cache / "work" / f"rust-kata-{label}-1-20261202-101010").mkdir(parents=True)
+        (self.cache / "runs/1.0.0-vieja/kata-1-x").mkdir(parents=True)
+        (self.cache / "runs/1.0.0-vieja/kata-1-x/diff.patch").write_text("x")
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def label(self, name: str, age: int, harness: str | None = None) -> Path:
+        root = self.cache / name
+        (root / "kata" / "1").mkdir(parents=True, exist_ok=True)
+        last = root / ".last-run"
+        last.write_text("")
+        stamp = 1_800_000_000 - age * 3600
+        os.utime(last, (stamp, stamp))
+        if harness:
+            (root / ".harness-ref").write_text(harness)
+        return root
+
+    def remaining(self, area: str = "") -> list[str]:
+        return sorted(p.name for p in (self.cache / area).iterdir())
+
+    def labels(self) -> list[str]:
+        return [n for n in self.remaining() if n not in ("runs", "work", "harness")]
+
+    def test_keeps_the_current_round_and_the_newest_other(self) -> None:
+        run_evals.prune_cache(self.cache, "main", keep=2)
+
+        self.assertEqual(self.labels(), ["control", "main"])
+        self.assertEqual(
+            self.remaining("work"),
+            ["rust-kata-control-1-20261202-101010", "rust-kata-main-1-20261202-101010"],
+        )
+
+    def test_age_comes_from_the_last_run_not_the_root(self) -> None:
+        # `vieja` se retoma hoy: su raíz es vieja, pero su `.last-run` no.
+        root = self.label("vieja", -1)
+        os.utime(root, (1_000_000_000, 1_000_000_000))
+
+        run_evals.prune_cache(self.cache, "main", keep=2)
+
+        self.assertEqual(self.labels(), ["main", "vieja"])
+
+    def test_a_label_with_a_live_round_is_never_removed(self) -> None:
+        (self.cache / "muy-vieja" / ".active").write_text(str(os.getpid()))
+
+        run_evals.prune_cache(self.cache, "main", keep=1)
+
+        self.assertEqual(self.labels(), ["main", "muy-vieja"])
+        self.assertIn("rust-kata-muy-vieja-1-20261202-101010", self.remaining("work"))
+
+    def test_a_dead_round_does_not_protect_its_label(self) -> None:
+        done = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                              capture_output=True, text=True, check=True)
+        (self.cache / "muy-vieja" / ".active").write_text(done.stdout.strip())
+
+        run_evals.prune_cache(self.cache, "main", keep=1)
+
+        self.assertEqual(self.labels(), ["main"])
+
+    def test_the_current_round_stays_even_if_it_is_old(self) -> None:
+        run_evals.prune_cache(self.cache, "muy-vieja", keep=2)
+
+        self.assertEqual(self.labels(), ["main", "muy-vieja"])
+        # `vieja` se borra, pero el trabajo de `muy-vieja` (que la contiene) no.
+        self.assertEqual(
+            self.remaining("work"),
+            ["rust-kata-main-1-20261202-101010", "rust-kata-muy-vieja-1-20261202-101010"],
+        )
+
+    def test_a_work_dir_belongs_to_its_label_not_to_its_kata(self) -> None:
+        # La kata `rust-kata` contiene `kata`, que es una etiqueta vieja.
+        self.label("kata", 9)
+
+        run_evals.prune_cache(self.cache, "main", keep=1)
+
+        self.assertEqual(self.remaining("work"), ["rust-kata-main-1-20261202-101010"])
+        self.assertNotIn("kata", self.labels())
+
+    def test_the_longest_matching_label_wins_in_any_order(self) -> None:
+        work = "rust-kata-muy-vieja-1-20261202-101010"
+        for labels in (["vieja", "muy-vieja"], ["muy-vieja", "vieja"]):
+            self.assertEqual(run_evals.label_of(work, labels), "muy-vieja")
+        self.assertIsNone(run_evals.label_of("sin-fecha", ["fecha"]))
+
+    def test_a_work_dir_of_an_unknown_label_stays(self) -> None:
+        (self.cache / "work" / "rust-kata-huerfana-1-20261202-101010").mkdir()
+
+        run_evals.prune_cache(self.cache, "main", keep=1)
+
+        self.assertIn("rust-kata-huerfana-1-20261202-101010", self.remaining("work"))
+
+    def test_harness_copies_stay_while_a_kept_label_uses_them(self) -> None:
+        for sha in ("aaa", "bbb", "ccc"):
+            (self.cache / "harness" / sha).mkdir(parents=True)
+        self.label("control", 1, harness="aaa")
+        self.label("vieja", 2, harness="bbb")
+
+        run_evals.prune_cache(self.cache, "main", keep=2)
+
+        self.assertEqual(self.remaining("harness"), ["aaa"])
+
+    def test_runs_stay_for_review(self) -> None:
+        run_evals.prune_cache(self.cache, "main", keep=1)
+
+        self.assertTrue((self.cache / "runs/1.0.0-vieja/kata-1-x/diff.patch").is_file())
+
+    def test_zero_keeps_everything(self) -> None:
+        removed = run_evals.prune_cache(self.cache, "main", keep=0)
+
+        self.assertEqual(removed, [])
+        self.assertIn("muy-vieja", self.labels())
+
+    def test_a_missing_cache_is_not_an_error(self) -> None:
+        self.assertEqual(run_evals.prune_cache(self.cache / "nada", "main", keep=2), [])
+
+    def test_a_round_marks_itself_and_unmarks_at_the_end(self) -> None:
+        with run_evals.round_of(self.cache, "nueva", "abc"):
+            root = self.cache / "nueva"
+            self.assertEqual((root / ".active").read_text(), str(os.getpid()))
+            self.assertEqual((root / ".harness-ref").read_text(), "abc")
+            self.assertTrue((root / ".last-run").is_file())
+        self.assertFalse((root / ".active").exists())
+
+    def test_run_prunes_before_running(self) -> None:
+        args = run_evals.build_parser().parse_args(
+            ["run", "--model", "m", "--label", "main", "--keep-rounds", "1"]
+        )
+        results = tempfile.TemporaryDirectory()
+        self.addCleanup(results.cleanup)
+        with unittest.mock.patch.multiple(
+            run_evals,
+            CACHE=self.cache,
+            RESULTS=Path(results.name),
+            discover_katas=lambda: [],
+            execute=lambda jobs, runs, a: None,
+            save_results=lambda *a: None,
+        ):
+            run_evals.command_run(args)
+
+        self.assertEqual(self.labels(), ["main"])
+        self.assertFalse((self.cache / "main" / ".active").exists())
+
+    def test_review_marks_its_round_while_it_runs(self) -> None:
+        seen = []
+        args = run_evals.build_parser().parse_args(
+            ["review", "r.json", "--kata", "k", "--model", "m", "--subagent-model", "s",
+             "--label", "revision"]
+        )
+        with unittest.mock.patch.multiple(
+            run_evals,
+            CACHE=self.cache,
+            review_round=lambda a: seen.append((self.cache / "revision" / ".active").is_file()) or 0,
+        ):
+            run_evals.command_review(args)
+
+        self.assertEqual(seen, [True])
+        self.assertFalse((self.cache / "revision" / ".active").exists())
+
+    def test_keep_rounds_defaults_to_two(self) -> None:
+        args = run_evals.build_parser().parse_args(["run", "--model", "m", "--label", "l"])
+        self.assertEqual(args.keep_rounds, 2)
 
 
 if __name__ == "__main__":

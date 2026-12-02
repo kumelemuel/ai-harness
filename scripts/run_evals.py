@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import contextlib
 import datetime as dt
 import json
 import os
@@ -715,7 +716,108 @@ def claude_version() -> str:
         return "desconocida"
 
 
+# Lo que no es una etiqueta en la raíz de la caché.
+CACHE_AREAS = ("runs", "work", "harness")
+ACTIVE, LAST_RUN, HARNESS_REF = ".active", ".last-run", ".harness-ref"
+
+
+@contextlib.contextmanager
+def round_of(cache: Path, label: str, harness_sha: str | None):
+    """Marca la ronda de `label` mientras corre: `.active` con el PID (una ronda
+    viva no se poda), `.last-run` (su antigüedad: la raíz no cambia cuando
+    cargo escribe adentro) y `.harness-ref` (la copia del harness que usa)."""
+    root = cache / label
+    root.mkdir(parents=True, exist_ok=True)
+    (root / LAST_RUN).touch()
+    if harness_sha:
+        (root / HARNESS_REF).write_text(harness_sha, encoding="utf-8")
+    active = root / ACTIVE
+    active.write_text(str(os.getpid()), encoding="utf-8")
+    try:
+        yield root
+    finally:
+        if active.is_file() and active.read_text(encoding="utf-8") == str(os.getpid()):
+            active.unlink()
+
+
+def is_alive(root: Path) -> bool:
+    """¿La etiqueta tiene una ronda viva (`.active` con un PID que existe)?"""
+    try:
+        pid = int((root / ACTIVE).read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return False
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True  # existe, de otro usuario
+    except OSError:
+        return False
+    return True
+
+
+def last_run(root: Path) -> float:
+    marker = root / LAST_RUN
+    return (marker if marker.is_file() else root).stat().st_mtime
+
+
+def label_of(work: str, labels: list[str]) -> str | None:
+    """La etiqueta de `work/<variante>-<etiqueta>-<n>-<fecha>-<hora>`: la más
+    larga en la que termina el prefijo (la variante también tiene guiones)."""
+    parts = work.rsplit("-", 3)
+    if len(parts) != 4:
+        return None
+    prefix = parts[0]
+    found = [l for l in labels if prefix.endswith(f"-{l}")]
+    return max(found, key=len) if found else None
+
+
+def prune_cache(cache: Path, current: str, keep: int) -> list[Path]:
+    """Borra lo pesado de las rondas viejas y devuelve lo borrado. Quedan la
+    ronda `current`, las que tienen una ronda viva y las `keep - 1` etiquetas
+    con la última ronda más reciente; `keep` 0 no borra nada. De las demás se
+    borran el `CARGO_TARGET_DIR` (`<cache>/<etiqueta>`) y sus directorios de
+    trabajo; de `harness/`, las copias que no usa ninguna etiqueta que queda.
+    `runs/` no se toca: `review` lee de ahí el diff de cada corrida."""
+    if keep <= 0 or not cache.is_dir():
+        return []
+    labels = [d for d in cache.iterdir() if d.is_dir() and d.name not in CACHE_AREAS]
+    protected = [d for d in labels if d.name == current or is_alive(d)]
+    others = sorted((d for d in labels if d not in protected), key=last_run, reverse=True)
+    kept = protected + others[: keep - 1]
+    old = others[keep - 1:]
+    removed = list(old)
+    work = cache / "work"
+    if work.is_dir():
+        names = [d.name for d in labels]
+        gone = {d.name for d in old}
+        removed += [w for w in work.iterdir() if label_of(w.name, names) in gone]
+    harness = cache / "harness"
+    if harness.is_dir():
+        used = {
+            (d / HARNESS_REF).read_text(encoding="utf-8").strip()
+            for d in kept if (d / HARNESS_REF).is_file()
+        }
+        removed += [h for h in harness.iterdir() if h.is_dir() and h.name not in used]
+    for path in removed:
+        shutil.rmtree(path, ignore_errors=True)
+    return removed
+
+
+def harness_sha(ref: str | None) -> str | None:
+    if not ref:
+        return None
+    return subprocess.run(["git", "-C", str(REPO), "rev-parse", "--verify", f"{ref}^{{commit}}"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
 def command_run(args: argparse.Namespace) -> int:
+    with round_of(CACHE, args.label, harness_sha(args.harness_ref)):
+        for path in prune_cache(CACHE, args.label, args.keep_rounds):
+            print(f"caché: borrado {path}", file=sys.stderr)
+        return run_round(args)
+
+
+def run_round(args: argparse.Namespace) -> int:
     paths = [EVALS / k for k in args.kata] if args.kata else discover_katas()
     katas = [load_kata(p) for p in paths]
     RESULTS.mkdir(parents=True, exist_ok=True)
@@ -772,7 +874,13 @@ def save_results(output: Path, data: dict, runs: dict[str, list[dict]], args: ar
 
 
 def command_review(args: argparse.Namespace) -> int:
-    """Revisa con `architecture-reviewer` el diff final de cada corrida de un resultado."""
+    """Revisa con `architecture-reviewer` el diff final de cada corrida de un resultado.
+    Marca su ronda (un `run` concurrente no la poda), pero no poda."""
+    with round_of(CACHE, args.label, None):
+        return review_round(args)
+
+
+def review_round(args: argparse.Namespace) -> int:
     source = json.loads(Path(args.results).read_text(encoding="utf-8"))
     RESULTS.mkdir(parents=True, exist_ok=True)
     output = RESULTS / f"{harness_version()}-{args.label}.json"
@@ -806,7 +914,7 @@ def command_table(args: argparse.Namespace) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="corre katas con sesiones reales")
@@ -820,6 +928,9 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--subagent-model", action="append",
                      help="modelo del subagente de la kata (repetible: se intercalan en la misma ventana)")
     run.add_argument("--keep", action="store_true", help="conserva el directorio de trabajo")
+    run.add_argument("--keep-rounds", type=int, default=2,
+                     help="rondas que quedan en la caché al arrancar: la actual y las más recientes "
+                          "(0: no borra nada; `runs/` siempre queda)")
     run.add_argument("--harness-ref",
                      help="carga los plugins de la kata desde este commit (control de otra versión; "
                           "la plantilla sigue saliendo del clon)")
@@ -838,7 +949,11 @@ def main(argv: list[str] | None = None) -> int:
     table = sub.add_parser("table", help="tabla Markdown de uno o más resultados")
     table.add_argument("results", nargs="+")
     table.set_defaults(func=command_table)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return args.func(args)
 
 

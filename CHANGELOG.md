@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.0-rc.5.10 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.9 (sin cambios), `craft-web` 1.0.0-rc.1
+(sin cambios).
+
+### Agregado
+- **El runner de katas limpia la caché al arrancar** (`run_evals.py run
+  --keep-rounds N`, por defecto 2): borra el `CARGO_TARGET_DIR` y los
+  directorios de trabajo de las etiquetas viejas (también los de `--keep`), y
+  las copias del harness que no usa ninguna etiqueta que queda. Nunca borra
+  la ronda actual ni una que está corriendo (`run` y `review` dejan
+  `.active` con su PID); la antigüedad sale de `.last-run`. `runs/` queda:
+  `review` lee de ahí el diff (kumenity, propuesta P4-13).
+
 ## 1.0.0-rc.5.9 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.9, `craft-web` 1.0.0-rc.1 (sin cambios).
