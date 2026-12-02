@@ -181,8 +181,10 @@ excepción a "solo se achica", y por eso tiene su propio procedimiento:
    motivo; la escribe el usuario). Si el proyecto todavía no activa la variable
    en su CI, anota el resultado en el PR sin agregar exenciones.
 6. Compara lo que el proyecto copió de la plantilla fuera de `tools/architecture`
-   (en Rust: `kernel/`, `edge/*`, `infrastructure/*`, los lints de
-   `[workspace.lints]`, `clippy.toml` y `rustfmt.toml`) con la plantilla del
+   (en Rust: `kernel/`, `edge/*`, `infrastructure/*`, el `Cargo.toml` raíz
+   —`members`, `[workspace.dependencies]` con sus features y los lints de
+   `[workspace.lints]`—, las features que cada miembro pide a sus dependencias
+   heredadas, `clippy.toml` y `rustfmt.toml`) con la plantilla del
    tag, que está en `${CLAUDE_SKILL_DIR}/../rust-stack/references/template/`:
    `diff -ru <plantilla>/kernel/src kernel/src`, y lo mismo con cada crate
    copiado. Separa lo que el proyecto adaptó a propósito (está en §5.1 o en el

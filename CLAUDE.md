@@ -23,9 +23,10 @@ dice cómo se hace un cambio. La estructura y la publicación están en el
    python3 -B scripts/check_harness.py --base main   # antes del merge
    ```
    Si tocas una plantilla, también su CI local (`cargo fmt --check`, `clippy`,
-   `cargo test --workspace` con `ARCH_REQUIRE_MATERIAL=1`, y `clippy` y
-   `cargo test -p architecture` con `--no-default-features`, sin el modo
-   legacy; o lint, `astro check` y `npm test` con Node 24).
+   `cargo test --workspace` con `ARCH_REQUIRE_MATERIAL=1`, `cargo check -p
+   <crate> --all-targets` con cada miembro solo, y `clippy` y `cargo test -p
+   architecture` con `--no-default-features`, sin el modo legacy; o lint,
+   `astro check` y `npm test` con Node 24).
 5. **Versión (semver).** Cada merge a `main` que cambie el contenido de un plugin
    sube su `version` en `plugin.json`: un patch para una corrección, un minor
    para una regla o una skill nueva. El contenido incluye lo que alcanza por

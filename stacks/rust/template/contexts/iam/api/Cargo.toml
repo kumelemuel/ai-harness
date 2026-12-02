@@ -12,7 +12,7 @@ edge-http.workspace = true
 axum.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
+tokio = { workspace = true, features = ["macros", "rt"] }
 tower.workspace = true
 
 [lints]
