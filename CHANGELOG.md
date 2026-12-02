@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.0.0-rc.5.7 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.7, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Corregido
+- **`tokio` sin features en el workspace** (RS-1): `[workspace.dependencies]`
+  declaraba `macros`, `rt-multi-thread` y `net`, y Cargo no deja que un
+  miembro las quite: un adaptador que solo usa `rt` las recibía todas. Ahora
+  `tokio = "1"` y cada miembro pide las suyas; nota en el README del stack.
+  El CI de la plantilla compila cada miembro solo: en el build del workspace,
+  una feature que falta no se nota (kumenity, propuesta P4-6).
+- **`members` lista `tools/architecture`, no `tools/*`**: un directorio de
+  herramientas sin `Cargo.toml` rompía el workspace (kumenity, propuesta
+  P4-7).
+- **`sincronizar` compara el `Cargo.toml` raíz** (`members` y
+  `[workspace.dependencies]`) y las features de cada miembro: la skill de
+  adopción no los miraba.
+
 ## 1.0.0-rc.5.6 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.6, `craft-web` 1.0.0-rc.1 (sin cambios).

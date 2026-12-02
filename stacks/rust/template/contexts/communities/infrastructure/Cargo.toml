@@ -11,7 +11,7 @@ communities-application.workspace = true
 
 [dev-dependencies]
 communities-application = { workspace = true, features = ["testing"] }
-tokio.workspace = true
+tokio = { workspace = true, features = ["rt"] }
 
 [lints]
 workspace = true

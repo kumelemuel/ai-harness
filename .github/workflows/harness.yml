@@ -79,6 +79,13 @@ jobs:
       # Sin el modo legacy: cada detector tiene que seguir probado por su
       # fixture por capas (tests/fixtures/layered), para que un proyecto pueda
       # borrar el modo legacy sin quedarse con reglas que no prueban que detectan.
+      # Cada miembro compila solo: el build del workspace unifica las features,
+      # y un crate al que le falta una (p. ej. `tokio/rt`) compila igual ahí.
+      - name: Cada miembro compila solo
+        run: |
+          for p in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
+            cargo check -q -p "$p" --all-targets || exit 1
+          done
       - run: cargo clippy -p architecture --all-targets --no-default-features -- -D warnings
       - run: cargo test -p architecture --no-default-features
         env:

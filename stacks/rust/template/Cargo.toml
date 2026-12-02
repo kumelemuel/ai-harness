@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["kernel", "edge/*", "infrastructure/*", "contexts/*/*", "apps/*", "tools/*"]
+# `tools/architecture`, no `tools/*`: un directorio de herramientas sin
+# `Cargo.toml` (scripts) rompería el workspace.
+members = ["kernel", "edge/*", "infrastructure/*", "contexts/*/*", "apps/*", "tools/architecture"]
 
 [workspace.package]
 version = "0.1.0"
@@ -29,7 +31,9 @@ axum = "0.8"
 jsonwebtoken = "9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net"] }
+# Sin features: cada miembro pide las suyas. Cargo suma las del workspace a las
+# del miembro y no deja quitarlas (README del stack, "Features de `tokio`").
+tokio = "1"
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["catch-panic"] }
 uuid = { version = "1", features = ["v4"] }

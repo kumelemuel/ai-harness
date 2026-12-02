@@ -26,7 +26,7 @@ principios no cambian; aquí se decide **cómo se expresan**.
 ## Disposición (RS-1)
 
 ```
-Cargo.toml                      workspace: members = ["kernel", "edge/*", "infrastructure/*", "contexts/*/*", "apps/*", "tools/*"]
+Cargo.toml                      workspace: members = ["kernel", "edge/*", "infrastructure/*", "contexts/*/*", "apps/*", "tools/architecture"]
 kernel/                         Result nativo, Fault, Failure, BoxFuture, marcadores (los que usa la plantilla; HEX-8 admite también Entity e Identifier) y capacidades
                                 (Clock, IdGenerator, FaultReporter). Solo std.
 edge/http/                      Borde compartido: Problem Details, AuthenticatedAccount, unexpected(). → kernel
@@ -205,7 +205,8 @@ causas: si la tarea entró en pánico (un invariante roto, RS-2), el pánico se 
 como si el trabajo hubiera corrido en línea, y lo atrapa la última red del borde; si se canceló
 (el runtime se apaga), es un `Fault` con un mensaje fijo, sin el texto del `JoinError`, que puede
 traer datos del trabajo (aquí, de una contraseña). El crate del adaptador depende de `tokio`
-(infraestructura, nunca el núcleo):
+(infraestructura, nunca el núcleo), con las features que usa: `rt` para `spawn_blocking`
+(ver «Features de `tokio`»):
 
 ```rust
 // contexts/iam/infrastructure/src/argon2_password_hashing.rs
@@ -311,14 +312,20 @@ communities_application::community_repository_contract! {
 // infrastructure/src/postgres_community.rs: un adaptador con IO real
 communities_application::community_repository_contract! {
     new_adapter: PostgresCommunityAdapter::new(pool()),
-    run: |future| tokio::runtime::Runtime::new().expect("invariante: runtime").block_on(future),
+    run: |future| {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("invariante: el runtime de tokio de los tests arranca")
+            .block_on(future)
+    },
 }
 ```
 
 - **Por qué `async` sin ejecutor.** `block_on` solo sirve para futures que resuelven de
   inmediato, y un adaptador con IO necesita un runtime real. La batería no elige: cada caller
   pasa su `run`. `application` sigue sin `tokio` (HEX-2). `infrastructure` puede declararlo
-  como dev-dependency.
+  como dev-dependency, con `rt` (y lo que use su E/S, como `net` o `time`).
 - **Por qué una macro.** Genera un test por caso, así un fallo nombra el caso y el resto sigue
   corriendo. Además, un caso nuevo corre contra todas las implementaciones sin tocarlas.
 - **Por qué una fábrica.** Cada caso empieza con un adaptador vacío. Si el puerto declara
@@ -523,6 +530,26 @@ fmt` deja la copia distinta solo en formato (orden y agrupación de `use`), no e
 contenido. Al comparar con la plantilla, se compara después de `cargo fmt`, y
 el commit de la copia lo dice ("copiado de `<tag>`, reformateado por el
 `rustfmt.toml` del proyecto").
+
+### Features de `tokio`
+
+`[workspace.dependencies]` declara `tokio = "1"`, sin features, y cada miembro
+pide las suyas: `apps/server`, `macros`, `rt-multi-thread` y `net`; un
+adaptador bloqueante, `rt`; los tests con `#[tokio::test]`, `macros` y `rt`.
+Cargo suma las features del workspace a las del miembro y no deja quitarlas: con
+las de `apps/server` en el workspace, un adaptador que solo necesita `rt` las
+recibía todas. Los crates que dependen de `axum` (`api`, `edge/http`,
+`apps/server`) reciben `macros`, `rt` y `net` por su feature `tokio`; declararlas
+dice lo que el crate usa.
+
+Un build del workspace unifica las features de todos los miembros, así que un
+crate al que le falta una feature compila igual dentro de `cargo test
+--workspace`. Solo falla compilado solo (`cargo check -p <crate>
+--all-targets`): el CI de la plantilla lo hace con cada miembro.
+
+`members` lista `tools/architecture`, no `tools/*`: un directorio de
+herramientas sin `Cargo.toml` (`tools/scripts`) rompería el workspace con
+`failed to load manifest`.
 
 ### Copiar un crate antes de usarlo
 
