@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.0-rc.5.3 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0-rc.5.3, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Corregido
+- **HEX-6 ve un módulo `domain` propio de application** (HEX-6):
+  `hex_6_outbound_port_types_live_in_dtos` excluía las rutas
+  `crate::domain::…`. En legacy no hacía nada (la raíz de application es
+  `crate::application`), pero en un crate por capa dejaba pasar un tipo de un
+  módulo `domain` de application en la firma de un puerto saliente, fuera de
+  `dtos/`. Era la única divergencia de lógica entre kumenity y la plantilla
+  (kumenity, propuesta P4-5). Ninguna clave de `baseline.txt` cambia.
+
 ## 1.0.0-rc.5.2 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.2, `craft-web` 1.0.0-rc.1 (sin cambios).

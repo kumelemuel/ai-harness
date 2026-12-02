@@ -1747,9 +1747,7 @@ fn outbound_type_violations(all: &[Crate]) -> (Vec<String>, usize) {
             // delante, es de otro crate (dominio, kernel, `std`).
             let is_application = |p: &[String]| {
                 let absolute = resolver.absolute(p);
-                absolute.starts_with(&own_root)
-                    && !absolute.starts_with(&["crate".into(), "domain".into()])
-                    || absolute.first() == Some(&external_name)
+                absolute.starts_with(&own_root) || absolute.first() == Some(&external_name)
             };
             // Nombres sueltos importados de otro crate: no son de application.
             let mut foreign = std::collections::BTreeSet::new();
@@ -1914,8 +1912,10 @@ fn hex_1_driving_adapters_see_other_legacy_contexts() {
     );
 }
 
-/// Por capa: `HashedPassword` y el alias `Salt`, definidos junto al puerto. El
-/// DTO de `dtos/` y el dominio (`iam_domain::Account`) no cuentan.
+/// Por capa: `HashedPassword` y el alias `Salt`, definidos junto al puerto, y
+/// `AccountDraft` y `AccountNote` (por ruta y por `use crate::domain::…`): un
+/// módulo `domain` de application es application, no el dominio. El DTO de `dtos/` y el dominio
+/// (`iam_domain::Account`) no cuentan.
 #[test]
 fn hex_6_outbound_port_types_are_checked_in_layered_contexts() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
@@ -1923,12 +1923,15 @@ fn hex_6_outbound_port_types_are_checked_in_layered_contexts() {
     let (violations, ports) = outbound_type_violations(&common::crates_at(&fixture));
 
     assert_eq!(ports, 1, "{violations:#?}");
-    assert_eq!(violations.len(), 2, "{violations:#?}");
-    assert!(
-        violations[0].contains("`HashedPassword`"),
+    let named: Vec<&str> = violations
+        .iter()
+        .filter_map(|v| v.split('`').nth(1))
+        .collect();
+    assert_eq!(
+        named,
+        ["HashedPassword", "Salt", "AccountDraft", "AccountNote"],
         "{violations:#?}"
     );
-    assert!(violations[1].contains("`Salt`"), "{violations:#?}");
 }
 
 #[cfg(feature = "legacy")]
