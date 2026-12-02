@@ -929,3 +929,122 @@ fn err_4_extensions_are_checked_in_legacy_contexts() {
         "{violations:#?}"
     );
 }
+
+/// `(archivo:línea, qué)` de cada 500 escrito en el código de producción de
+/// `all` fuera del borde, y cuántos archivos revisó.
+fn internal_error_violations(all: &[common::Crate]) -> (Vec<String>, usize) {
+    /// `INTERNAL_SERVER_ERROR` y `from_u16(500…)` en todos los tokens, también
+    /// dentro de macros: `(línea, qué)`.
+    const NUMERIC: &[&str] = &["from_u16", "status", "try_from"];
+    /// Las cifras iniciales del literal, sin sufijo (`500_u16` → `500`).
+    fn digits(literal: &str) -> String {
+        literal.chars().take_while(char::is_ascii_digit).collect()
+    }
+    fn scan(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
+        let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+        for (i, token) in tokens.iter().enumerate() {
+            match token {
+                TokenTree::Group(g) => scan(g.stream(), found),
+                TokenTree::Ident(id) if id == "INTERNAL_SERVER_ERROR" => {
+                    found.push((id.span().start().line, "INTERNAL_SERVER_ERROR".into()));
+                }
+                // `from_u16(500)`, `.status(500)`, `try_from(500_u16)`: el
+                // número como primer argumento, con cualquier sufijo o `_`.
+                TokenTree::Ident(id) if NUMERIC.contains(&id.to_string().as_str()) => {
+                    if let Some(TokenTree::Group(args)) = tokens.get(i + 1)
+                        && let Some(TokenTree::Literal(lit)) = args.stream().into_iter().next()
+                        && digits(&lit.to_string()) == "500"
+                    {
+                        found.push((id.span().start().line, format!("{id}(500)")));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut violations = Vec::new();
+    let mut files = 0;
+    // Los crates que construyen respuestas. Infrastructure lee el 500 de un
+    // tercero para traducirlo (ERR-3), no lo produce; el núcleo no ve `http`
+    // (HEX-2).
+    for krate in all
+        .iter()
+        .filter(|c| matches!(c.layer, Layer::Api | Layer::Bootstrap | Layer::Edge))
+    {
+        let sources = krate.files("src");
+        let test_code = common::TestCode::of(&sources, common::mentions_test);
+        for path in &sources {
+            if test_code.is_test_file(path) {
+                continue;
+            }
+            let text = std::fs::read_to_string(path).expect("invariante: archivo legible");
+            // En el borde, el 500 de `unexpected`: el archivo de `UnexpectedProblem`.
+            if krate.layer == Layer::Edge && text.contains("struct UnexpectedProblem") {
+                continue;
+            }
+            files += 1;
+            let tokens: TokenStream = text.parse().expect("invariante: tokens válidos");
+            let mut found = Vec::new();
+            scan(tokens, &mut found);
+            for (line, what) in found {
+                if !test_code.is_test_line(path, line) {
+                    violations.push(format!(
+                        "{}:{line}: `{what}` — un 500 fuera del borde no pasa por \
+                         `unexpected` ni por el `FaultReporter` (ERR-4): devuelve el `Fault` \
+                         y que el borde lo traduzca",
+                        relative(path)
+                    ));
+                }
+            }
+        }
+    }
+    (violations, files)
+}
+
+/// ERR-4: un 500 sale solo del borde, por `unexpected`, que reporta el `Fault`
+/// al `FaultReporter`. `StatusCode::INTERNAL_SERVER_ERROR` o
+/// `StatusCode::from_u16(500)` en otro crate es un 500 sin reporte. No lee el
+/// código de test.
+#[test]
+fn err_4_internal_server_error_only_at_the_edge() {
+    let (violations, files) = internal_error_violations(&crates());
+
+    assert_no_violations(
+        "err_4_internal_server_error_only_at_the_edge",
+        "ERR-4: un 500 solo sale del borde (edge/*), por `unexpected` y el `FaultReporter`",
+        &[("archivos de producción fuera del borde", files)],
+        violations,
+    );
+}
+
+#[test]
+fn err_4_internal_server_error_is_checked_in_layered_contexts() {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/layered");
+
+    let (violations, _) = internal_error_violations(&common::crates_at(&fixture));
+
+    // Violación: en el borde, el 500 fuera del archivo de `UnexpectedProblem`;
+    // en billing-api, el nombre, `from_u16(500)`, dentro de una macro,
+    // `.status(500)`, `try_from(500_u16)` y bajo `cfg(not(test))`. No
+    // cuentan: `problem.rs` del borde, `from_u16(502)`, el módulo de test y la
+    // comparación de iam-infrastructure (infrastructure no se revisa).
+    let shown: Vec<&str> = violations
+        .iter()
+        .map(|v| v.split(" — ").next().unwrap_or(v))
+        .map(|v| v.rsplit("fixtures/layered/").next().unwrap_or(v))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            "edge/http/src/lib.rs:10: `INTERNAL_SERVER_ERROR`",
+            "contexts/billing/api/src/status.rs:6: `INTERNAL_SERVER_ERROR`",
+            "contexts/billing/api/src/status.rs:10: `from_u16(500)`",
+            "contexts/billing/api/src/status.rs:14: `INTERNAL_SERVER_ERROR`",
+            "contexts/billing/api/src/status.rs:19: `status(500)`",
+            "contexts/billing/api/src/status.rs:25: `try_from(500)`",
+            "contexts/billing/api/src/status.rs:31: `INTERNAL_SERVER_ERROR`",
+        ],
+        "{violations:#?}"
+    );
+}

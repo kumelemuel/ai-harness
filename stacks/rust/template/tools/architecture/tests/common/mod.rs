@@ -813,21 +813,25 @@ pub struct TestOnly<'a> {
     pub is_test: fn(&syn::Attribute) -> bool,
 }
 
-/// ¿El atributo es un `cfg` que menciona `test`, también dentro de `any`?
-/// `cfg(any(test, feature = "testing"))` sí: son los dobles.
+/// ¿El atributo es un `cfg` que exige o habilita `test`? `cfg(test)`,
+/// `cfg(all(test, …))` y `cfg(any(test, feature = "testing"))` sí: son los
+/// tests y sus dobles. `cfg(not(test))` no: compila solo en producción.
 pub fn mentions_test(attr: &syn::Attribute) -> bool {
-    fn has_test(tokens: proc_macro2::TokenStream) -> bool {
-        tokens.into_iter().any(|t| match t {
-            proc_macro2::TokenTree::Ident(i) => i == "test",
-            proc_macro2::TokenTree::Group(g) => has_test(g.stream()),
+    fn predicate(meta: &syn::Meta) -> bool {
+        match meta {
+            syn::Meta::Path(p) => p.is_ident("test"),
+            syn::Meta::List(l) if l.path.is_ident("all") || l.path.is_ident("any") => l
+                .parse_args_with(
+                    syn::punctuated::Punctuated::<syn::Meta, syn::Token![,]>::parse_terminated,
+                )
+                .is_ok_and(|args| args.iter().any(predicate)),
             _ => false,
-        })
+        }
     }
     attr.path().is_ident("cfg")
         && attr
-            .meta
-            .require_list()
-            .is_ok_and(|l| has_test(l.tokens.clone()))
+            .parse_args::<syn::Meta>()
+            .is_ok_and(|meta| predicate(&meta))
 }
 
 impl TestOnly<'_> {
