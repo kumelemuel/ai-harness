@@ -407,6 +407,32 @@ usuario. Por corrida: renombrar 3, 5 y 3; buscar por slug 0, 4 y 0.
 sus dos `StubUseCase`. Aclara además que un `Fake` puede exponer lo que
 recibió.
 
+### Versión 1.0.0 (contra 1.0.0-rc.5)
+
+`main` en `466f238` (1.0.0-rc.5.11) contra `v1.0.0-rc.5` con
+`--harness-ref`, 2026-12-02, las dos configuraciones en paralelo. Sonnet
+implementa; en la revisión, Haiku en la sesión y el revisor en Opus (su
+`model:`). Entre las dos cambian la skill `adoption` (`check_moves.py`, la
+receta de partición, el helper compartido) y la plantilla; `tools/architecture`
+suma cuatro reglas. Las katas salen del clon en las dos, así que el control
+también corre `review-blind`. Una primera tanda quedó inválida por el límite
+de la API y se retomó con las mismas etiquetas.
+
+| Kata | Configuración | Aceptación | Costo | Turnos | Peticiones |
+|---|---|---|---|---|---|
+| rust-rename-community | main | 3/3 | $0.87 ($0.77–$0.88) | 70 (70–84) | 21 (19–22) |
+| rust-rename-community | control | 3/3 | $1.01 ($0.92–$1.01) | 75 (64–80) | 27 (21–32) |
+| rust-community-by-slug | main | 3/3 | $0.60 ($0.54–$0.69) | 57 (54–61) | 21 (16–25) |
+| rust-community-by-slug | control | 3/3 | $0.54 ($0.51–$0.55) | 50 (45–56) | 14 (13–14) |
+| review-planted-subagent | main | 3/3 | $0.27 ($0.25–$0.30) | 6 (6–7) | 11 (9–13) |
+| review-planted-subagent | control | 3/3 | $0.25 ($0.24–$0.28) | 8 (8–9) | 11 (11–14) |
+| review-blind | main | 3/3 | $0.22 ($0.20–$0.23) | 2 | 6 (5–8) |
+| review-blind | control | 3/3 | $0.23 ($0.22–$0.23) | 2 | 6 (6–9) |
+
+Rangos solapados en las cuatro katas: ningún efecto establecido. El revisor
+detecta las violaciones plantadas en las 12 corridas de revisión, también el
+de rc.5 en `review-blind`: la kata mide al revisor, que no cambió entre las dos.
+
 ### Revisión ciega (1.0.0-rc.5.11, sin control)
 
 `review-blind`: como `review-planted-subagent` (sesión mínima en Haiku, revisor

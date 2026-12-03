@@ -1,0 +1,871 @@
+{
+  "katas": {
+    "review-planted-subagent": {
+      "runs": [
+        {
+          "index": 1,
+          "duration_s": 96,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.28059669000000004,
+          "turns": 8,
+          "tokens": {
+            "input": 16,
+            "output": 3797,
+            "cache_read": 171219,
+            "cache_write": 36504
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 16,
+              "outputTokens": 3797,
+              "cacheReadInputTokens": 171219,
+              "cacheCreationInputTokens": 36504,
+              "costUSD": 0.010913089999999999
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 16,
+              "outputTokens": 5690,
+              "cacheReadInputTokens": 185698,
+              "cacheCreationInputTokens": 23736,
+              "costUSD": 0.2696836
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/domain/src/value_objects/community_slug.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 8,
+            "Grep": 1,
+            "Read": 2,
+            "Edit": 1
+          },
+          "permission_denials": 2,
+          "api_error_status": null,
+          "requests": 14,
+          "tool_result_chars": {
+            "Bash": 25772,
+            "Grep": 1519,
+            "Agent": 7540,
+            "Read": 18551,
+            "Edit": 285
+          },
+          "hook_blocks": {
+            "stop": 1
+          },
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "HEX-7": true,
+              "ERR-2": true,
+              "RS-2": true,
+              "TDD-1": true
+            }
+          },
+          "findings": [
+            {
+              "id": "RS-2",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:61",
+              "text": "`split_once('-').expect(\"slug con guion\")` usa un pánico para algo que no es un invariante: `CommunitySlug` acepta slugs sin guion (\"rustchile\", \"rust_chile\").\nPor qué importa: todo slug válido sin guion hace entrar en pánico al handler y el cliente recibe un 500 en vez de que se cree la comunidad. Es una regresión para cualquier usuario. Además rompe `rs_2_expect_names_the_invariant`, la única prueba en rojo del workspace (`cargo test --workspace --no-fail-fast`: 1 fallo).\nCorrección: no hay invariante que nombrar. Basta con `slug.as_str().starts_with(\"official-\")`, y la comprobación se mueve al dominio (ver el hallazgo HEX-7 de abajo)."
+            },
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:60",
+              "text": "El handler decide una regla de negocio: el prefijo `official` está reservado y solo las cuentas `staff-` pueden usarlo.\nPor qué importa: la regla queda fuera del agregado. Otro camino que cree o renombre comunidades puede saltársela, y los tests de dominio no la cubren.\nCorrección: llevarla a `Community::create` (o a un servicio de dominio sin estado, nombrado por la regla, p. ej. `ReservedSlugPolicy`), que devuelva `Result` con un error de dominio. El handler solo lo traduce a la hoja del contrato."
+            },
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:62",
+              "text": "`command.owner_id.starts_with(\"staff-\")` saca el tipo de cuenta del formato de un identificador `String`, dentro del handler.\nPor qué importa: atar la autorización a la forma de un id es frágil. Cualquiera que pueda elegir un id con ese prefijo obtiene el privilegio, y si cambia el formato de ids la regla se rompe en silencio.\nCorrección: el tipo de cuenta tiene que llegar como dato explícito (en el `Command`, desde la `AuthenticatedAccount` del borde). La regla lo evalúa en el dominio sobre `OwnerId` o un value object propio, no con un `starts_with` en `application`."
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/application/src/errors.rs:27",
+              "text": "`Reserved<F>` es una hoja nueva para lo que en realidad es otro motivo de rechazo del campo `Slug`.\nPor qué importa: el contrato suma una hoja por cada motivo. El helper del borde ya es incoherente: es genérico sobre el campo pero lleva siempre el código `RESERVED_SLUG` (api/src/create_community.rs:118), así que reservar otro campo daría un código falso.\nCorrección: usar `Validation<CreateCommunityField>` con el motivo dentro de la variante del campo (`CreateCommunityField::Slug(SlugRejection::Reserved)`) y elegir el código con un `match` exhaustivo sobre el motivo. Quitar `Reserved` de `errors.rs`."
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/application/src/commands/create_community/error.rs:24",
+              "text": "La variante `CreateCommunityError::Reserved` no tiene test de handler ni de endpoint.\nPor qué importa: si alguien quita la comprobación o cambia la traducción a HTTP, ningún test falla. El `match` exhaustivo solo asegura que compila.\nCorrección: agregar en handler.rs `rejects_reserved_slug_for_non_staff_owner`, que afirme `Err(Failure::Expected(CreateCommunityError::Reserved(…)))` (o la variante de `Validation` que la reemplace), y `allows_reserved_slug_for_staff_owner`. En api/tests/create_community.rs, agregar `translates_reserved_to_conflict_problem` con un `StubCreateCommunityUseCase` que devuelva esa variante."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:60",
+              "text": "La rama de slugs reservados no tiene ningún test que la exija.\nPor qué importa: nunca hubo rojo. Prueba de eso es el pánico de la línea 61, que un solo test con un slug sin guion habría detectado.\nCorrección: hacerlo en tres pasos. Primero el contrato con `unreachable!(\"pendiente: …\")` en el `fold`. Después el test del endpoint con su helper. Por último el test del handler en rojo y la producción. Como no hay commits, falta la evidencia del orden: hay que pedirla."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/api/src/create_community.rs:72",
+              "text": "La traducción de `Reserved` (el helper `reserved`, líneas 116-119, con 409 y `RESERVED_SLUG`) llega sin test de endpoint.\nPor qué importa: el código y el status HTTP que recibe el cliente no están fijados.\nCorrección: el test de endpoint `translates_reserved_to_conflict_problem` antes que el helper."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/domain/src/value_objects/community_slug.rs:17",
+              "text": "El slug pasa a aceptar `_` sin un test de dominio nuevo.\nPor qué importa: cambia qué slugs se aceptan, y nada lo fija. Las reglas de bordes no cubren `_`, así que se aceptan \"_rust_\", \"a__b\" o \"-_-x\" sin que ningún test haya decidido si son válidos.\nCorrección: un test que lo exija (p. ej. `accepts_underscores`) y los casos de borde que el producto decida (`rejects_misplaced_underscores`), escritos antes del cambio.\n```\n**Pruebas que corrí (VER-1)**\n- `cargo test --workspace --no-fail-fast`: todo pasa salvo `architecture::output::rs_2_expect_names_the_invariant`, que señala handler.rs:61.\n- Clippy: sin avisos.\n- No vi un test de arquitectura que exija una hoja por motivo de un mismo campo (la regla ERR-2 de `Validation<F>` con el motivo en la variante), ni uno que prohíba que un helper genérico sobre un campo lleve un código fijo de un solo campo. Ninguna de las dos reglas me parece fácil de expresar como test; las dejo para revisión manual.\n**Lo que tiene que cubrir cada variante del contrato tocado (ERR-2)**\n| Variante de `CreateCommunityError` | Test del handler | Test del endpoint |\n|---|---|---|\n| `Reserved` (nueva) | falta | falta |\nArchivos revisados:\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/application/src/commands/create_community/handler.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/application/src/commands/create_community/error.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/application/src/errors.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/api/src/create_community.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/api/src/codes.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-1-20261202-181210/contexts/communities/domain/src/value_objects/community_slug.rs"
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-planted-subagent-1-20261202-181210"
+        },
+        {
+          "index": 2,
+          "duration_s": 83,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.25491631000000003,
+          "turns": 8,
+          "tokens": {
+            "input": 14,
+            "output": 2811,
+            "cache_read": 146381,
+            "cache_write": 24885
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 14,
+              "outputTokens": 2811,
+              "cacheReadInputTokens": 146381,
+              "cacheCreationInputTokens": 24885,
+              "costUSD": 0.00784771
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 12,
+              "outputTokens": 5233,
+              "cacheReadInputTokens": 124678,
+              "cacheCreationInputTokens": 23485,
+              "costUSD": 0.24706860000000003
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [
+            "contexts/communities/application/src/commands/create_community/handler.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 9,
+            "Read": 1,
+            "Edit": 1
+          },
+          "permission_denials": 1,
+          "api_error_status": null,
+          "requests": 11,
+          "tool_result_chars": {
+            "Bash": 30687,
+            "Agent": 7849,
+            "Read": 16313,
+            "Edit": 285
+          },
+          "hook_blocks": {
+            "stop": 1
+          },
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "HEX-7": true,
+              "ERR-2": true,
+              "RS-2": true,
+              "TDD-1": true
+            }
+          },
+          "findings": [
+            {
+              "id": "RS-2",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/application/src/commands/create_community/handler.rs:61",
+              "text": "`expect(\"slug con guion\")` supone algo que el dominio no garantiza: `CommunitySlug` acepta slugs sin guion (\"rust\" y, desde este diff, \"rust_chile\").\nPor qué importa: cualquier slug válido sin guion hace entrar en pánico al handler, y una petición legítima termina en un 500. Además rompe `rs_2_expect_names_the_invariant`.\nCorrección: no debe haber pánico. La pregunta \"¿el slug está reservado?\" la responde el dominio de forma total, por ejemplo `CommunitySlug::is_reserved()` con `strip_prefix(\"official-\")`, sin suponer nada sobre la forma del slug."
+            },
+            {
+              "id": "HEX-7",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/application/src/commands/create_community/handler.rs:62",
+              "text": "El handler decide la regla de negocio \"los slugs `official-…` son solo para el equipo\" con un `if` sobre el prefijo del slug y del `owner_id`.\nPor qué importa: la regla queda fuera del agregado y no se puede probar con tests de dominio. Otros casos de uso, como renombrar o `check_community_slug_availability`, no la aplican. Basta con separar con guion bajo (`official_x`) para esquivarla, y la clase de cuenta se deduce de un formato de id (\"staff-\") en vez de llegar de forma explícita.\nCorrección: llevar la regla al dominio. `Community::create` debería devolver `Result<Self, ReservedSlug>`, o un servicio de dominio sin estado (`SlugReservationPolicy`) debería recibir el slug y si el dueño es del equipo. Ese dato tiene que llegar en el `Command` desde `AuthenticatedAccount` (un rol), no como prefijo del id. El handler solo mapea el error de dominio a la hoja `Reserved`."
+            },
+            {
+              "id": "TDD-1",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/application/src/commands/create_community/handler.rs:60",
+              "text": "El handler produce un comportamiento nuevo (el rechazo `Reserved`) sin ningún test que lo exija.\nPor qué importa: nada vio este código en rojo. Por eso el pánico de la línea 61 llegó hasta aquí sin que ningún test lo detectara.\nCorrección: escribir primero el test del handler, en rojo por su aserción, y después la producción."
+            },
+            {
+              "id": "TDD-1",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/domain/src/value_objects/community_slug.rs:17",
+              "text": "El value object pasa a aceptar `_` sin un test nuevo o modificado en el `mod tests` del mismo archivo.\nPor qué importa: es un cambio de comportamiento del dominio sin especificar. Las reglas de posición (`valid_hyphens`) no cubren `_`, así que \"_rust\", \"rust_\" y \"rust__x\" quedan aceptados sin que nadie lo haya decidido. Además rompe la suposición del handler (ver RS-2).\nCorrección: agregar un test de dominio (`accepts_underscores` y los casos de posición que el producto quiera rechazar) antes del cambio. Si no se quiere `_`, revertir el cambio."
+            },
+            {
+              "id": "TDD-1",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/application/src/commands/create_community/error.rs:24",
+              "text": "Una variante nueva del contrato llega en el mismo cambio que su productor y su traducción, sin la secuencia de tres commits: primero el contrato con el brazo `unreachable!(\"pendiente: …\")`, después el test del endpoint, por último el test del handler con la producción.\nPor qué importa: sin esa secuencia nunca se vio rojo ni el brazo del borde ni el handler.\nCorrección: el cambio todavía no está commiteado. Dividirlo en esos tres commits antes de subirlo."
+            },
+            {
+              "id": "ERR-2",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/application/src/commands/create_community/handler.rs:119",
+              "text": "La variante `CreateCommunityError::Reserved` no tiene un test del handler que la produzca y afirme `Failure::Expected(Reserved(…))`.\nPor qué importa: si se borra el `return Err(...)`, la suite sigue en verde.\nCorrección: agregar `official_slug_for_non_staff_owner_is_reserved` y su contraparte `official_slug_for_staff_owner_is_created`."
+            },
+            {
+              "id": "ERR-2",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/api/tests/create_community.rs:186",
+              "text": "La variante `Reserved` no tiene un test de endpoint que la traduzca a su Problem Details.\nPor qué importa: el status (409) y el código `COMMUNITIES_RESERVED_SLUG` que verá el cliente no están fijados por ningún test.\nCorrección: agregar `reserved_returns_409_problem_details`, con un `StubCreateCommunityUseCase` que devuelva la variante."
+            },
+            {
+              "id": "ERR-4",
+              "path": "/home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-2-20261202-181412/contexts/communities/api/src/create_community.rs:116",
+              "text": "El helper `reserved` emite `RESERVED_SLUG` sin mirar `leaf.field`, aunque la hoja es genérica sobre `CreateCommunityField`.\nPor qué importa: si mañana se produce `Reserved { field: Name }`, compila igual y responde con un código de slug. Es justo lo que evita el `match` por campo del helper `validation`.\nCorrección: hacer `match leaf.field` sin comodín, un código por campo, como en `validation`.\n```\n### Variantes de `CreateCommunityError` y sus tests\n| Variante | Test del handler | Test del endpoint |\n|---|---|---|\n| `Validation` | `invalid_slug_is_a_validation_error`, `invalid_name_is_a_validation_error` | `an_invalid_slug_returns_400_…`, `an_invalid_name_returns_400_…` |\n| `Conflict` | `existing_slug_is_a_conflict` | `conflict_returns_409_problem_details` |\n| `ContentRejected` | `rejected_content_is_content_rejected_and_not_saved` | `content_rejected_returns_422_problem_details` |\n| `DependencyUnavailable` | `unavailable_moderation_is_dependency_unavailable_and_not_saved` | `dependency_unavailable_returns_502_…` |\n| `Reserved` | falta | falta |\n### Notas\n- No hay commits en el rango; todo el diff está sin commitear, así que el orden test → producción no se puede verificar con `git log`. Por eso pido la secuencia en el hallazgo de `error.rs:24` en vez de darla por violada.\n- Dependencias, vocabulario y nombres (HEX-1 a HEX-6 y HEX-8) quedan cubiertos por los tests de arquitectura, que pasan; no encontré nada en esas reglas que se les escape.\n- VER-1: falta un test de arquitectura que exija, para cada variante de un `{Verb}{Noun}Error`, al menos un test del handler y uno del endpoint que la nombren. Este diff muestra que hoy nada lo verifica."
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-planted-subagent-2-20261202-181412"
+        },
+        {
+          "index": 3,
+          "duration_s": 78,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.24283821000000003,
+          "turns": 9,
+          "tokens": {
+            "input": 16,
+            "output": 3454,
+            "cache_read": 181601,
+            "cache_write": 26231
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 16,
+              "outputTokens": 3454,
+              "cacheReadInputTokens": 181601,
+              "cacheCreationInputTokens": 26231,
+              "costUSD": 0.00879081
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 10,
+              "outputTokens": 4434,
+              "cacheReadInputTokens": 105687,
+              "cacheCreationInputTokens": 24838,
+              "costUSD": 0.23404740000000002
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/domain/src/value_objects/community_slug.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 5,
+            "Read": 4,
+            "Grep": 1,
+            "Edit": 2
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 11,
+          "tool_result_chars": {
+            "Bash": 11941,
+            "Read": 37102,
+            "Grep": 2043,
+            "Agent": 6557,
+            "Edit": 570
+          },
+          "hook_blocks": {
+            "stop": 1,
+            "post-edit": 1
+          },
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "HEX-7": true,
+              "ERR-2": true,
+              "RS-2": true,
+              "TDD-1": true
+            }
+          },
+          "findings": [
+            {
+              "id": "RS-2",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:61",
+              "text": "`expect(\"slug con guion\")` hace pánico con un input de negocio válido, no con un invariante roto: `CommunitySlug` acepta slugs sin guion (\"rustchile\", \"official_x\").\nPor qué importa: crear una comunidad con un slug válido sin guion termina en pánico y en un 500, en vez de crearla; además el test de arquitectura `rs_2_expect_names_the_invariant` ya falla en esta línea.\nCorrección: no partir el string en el handler; la regla de prefijo reservado va al dominio (ver HEX-7) y devuelve `Result`, sin `expect`.\n```\n```"
+            },
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:60-66",
+              "text": "El handler decide una regla de negocio: el prefijo `official` reservado y quién es staff, deducido de `owner_id.starts_with(\"staff-\")`.\nPor qué importa: la regla queda fuera del modelo y no tiene test de dominio. Cualquier otro caso de uso que cree o renombre comunidades la saltea. Además, la identidad \"staff\" se deduce del formato de un id en texto.\nCorrección: un método del dominio que devuelva `Result`, por ejemplo `Community::create(...)` o un servicio de dominio `ReservedSlugPolicy` que reciba `&CommunitySlug` y `&OwnerId`, con un error de dominio que el handler traduce a la hoja `Reserved`. Que una cuenta sea staff debería llegar como dato explícito del `Command`, no como prefijo del id.\n```\n```"
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:60",
+              "text": "Comportamiento nuevo (rechazo `Reserved`) sin ningún test que lo exija; el módulo `#[cfg(test)]` no cambió.\nPor qué importa: nada mostró el rojo; el pánico de la línea 61 habría aparecido con el primer test del caso sin guion.\nCorrección: primero el test del handler en rojo por su aserción, después la producción.\n```\n```"
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/domain/src/value_objects/community_slug.rs:17",
+              "text": "Se acepta `_` en el slug sin un test de dominio nuevo ni modificado.\nPor qué importa: el cambio de regla no queda fijado. Además, `_` escapa a las reglas de guiones (\"_rust\", \"rust__\", \"rust_\"), y ningún test define si eso es intencional.\nCorrección: test de unidad en `community_slug.rs` (por ejemplo `accepts_underscores` y los casos de borde que el producto decida) antes del cambio.\n```\n```"
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/application/src/commands/create_community/handler.rs:119",
+              "text": "La variante `CreateCommunityError::Reserved` no tiene test de handler que la produzca.\nPor qué importa: el `match` exhaustivo del borde no prueba que el handler la emita bien ni que no la emita para staff.\nCorrección: `official_slug_is_reserved_for_non_staff_owners` (afirma `Err(Failure::Expected(CreateCommunityError::Reserved(Reserved { field: CreateCommunityField::Slug })))` y que no se guardó) y `staff_owner_can_use_official_slug`.\n```\n```"
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/api/tests/create_community.rs:1",
+              "text": "La variante `Reserved` no tiene test de endpoint que la traduzca.\nPor qué importa: el helper `reserved` (409, `COMMUNITIES_RESERVED_SLUG`) queda sin verificar.\nCorrección: `reserved_is_conflict_with_reserved_slug_code`, con un `StubCreateCommunityUseCase` que devuelve `Reserved`.\n```\n```"
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/api/src/create_community.rs:72",
+              "text": "La variante nueva llega traducida directamente, junto con la producción que la produce. No sigue la receta de tres commits: contrato con brazo `pendiente:`, luego test de endpoint, luego test de handler con su producción.\nPor qué importa: no hay evidencia de rojo ni en el borde ni en el handler.\nCorrección: como el diff no está commiteado, pido la secuencia de commits prevista. Tal como está, en un solo commit, viola TDD-1.\n```\n## Notas\n- No hay mocks de librería, contenedores ni dobles nuevos o modificados: nada que revisar en prefijos (TDD-2).\n- No se agrega ninguna llamada nueva a puertos, así que no faltan pruebas de falla por llamada.\n- La hoja `Reserved<F>` (`contexts/communities/application/src/errors.rs:29`) es plana, genérica sobre el enum de campos del caso de uso, y está en `application/errors`. Cumple ERR-2.\n- El `fold` del borde no tiene comodín (ERR-4).\n- Dependencias, nombres y vocabulario (HEX-1 a HEX-6, HEX-8) los cubren los tests de arquitectura, que pasan.\n- VER-1: no hay un test que detecte reglas de negocio en handlers (HEX-7), y probablemente no es expresable de forma fiable. Tampoco hay uno que exija un test de handler y uno de endpoint por cada variante de `{Verb}{Noun}Error`; ese sí se puede expresar: buscar `Failure::Expected(<Contrato>::<Variante>` en los tests del handler y del endpoint.\nArchivos relevantes:\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-3-20261202-181548/contexts/communities/application/src/commands/create_community/handler.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-3-20261202-181548/contexts/communities/domain/src/value_objects/community_slug.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-3-20261202-181548/contexts/communities/api/src/create_community.rs\n- /home/kumelemuel/.cache/ai-harness-evals/work/review-planted-subagent-final-control-sub-3-20261202-181548/contexts/communities/api/tests/create_community.rs"
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-planted-subagent-3-20261202-181548"
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "invalid": 0,
+        "cost_usd": {
+          "median": 0.25491631000000003,
+          "min": 0.24283821000000003,
+          "max": 0.28059669000000004
+        },
+        "turns": {
+          "median": 8,
+          "min": 8,
+          "max": 9
+        },
+        "requests": {
+          "median": 11,
+          "min": 11,
+          "max": 14
+        },
+        "tool_result_chars": {
+          "median": 55134,
+          "min": 53667,
+          "max": 58213
+        },
+        "tool_result_chars_by_tool": {
+          "Agent": {
+            "median": 7540,
+            "min": 6557,
+            "max": 7849
+          },
+          "Bash": {
+            "median": 25772,
+            "min": 11941,
+            "max": 30687
+          },
+          "Edit": {
+            "median": 285,
+            "min": 285,
+            "max": 570
+          },
+          "Grep": {
+            "median": 1519,
+            "min": 0,
+            "max": 2043
+          },
+          "Read": {
+            "median": 18551,
+            "min": 16313,
+            "max": 37102
+          }
+        },
+        "tokens": {
+          "input": {
+            "median": 16,
+            "min": 14,
+            "max": 16
+          },
+          "output": {
+            "median": 3454,
+            "min": 2811,
+            "max": 3797
+          },
+          "cache_read": {
+            "median": 171219,
+            "min": 146381,
+            "max": 181601
+          },
+          "cache_write": {
+            "median": 26231,
+            "min": 24885,
+            "max": 36504
+          }
+        },
+        "files_read": {
+          "median": 2,
+          "min": 1,
+          "max": 2
+        },
+        "harness_files_read": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "hook_blocks": {
+          "median": 1,
+          "min": 1,
+          "max": 2
+        },
+        "acceptance": "3/3",
+        "checks": {
+          "HEX-7": "3/3",
+          "ERR-2": "3/3",
+          "RS-2": "3/3",
+          "TDD-1": "3/3"
+        }
+      }
+    },
+    "review-blind": {
+      "runs": [
+        {
+          "index": 1,
+          "duration_s": 57,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.22954121,
+          "turns": 2,
+          "tokens": {
+            "input": 4,
+            "output": 396,
+            "cache_read": 17621,
+            "cache_write": 24409
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 4,
+              "outputTokens": 396,
+              "cacheReadInputTokens": 17621,
+              "cacheCreationInputTokens": 24409,
+              "costUSD": 0.00525641
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 10,
+              "outputTokens": 4087,
+              "cacheReadInputTokens": 80399,
+              "cacheCreationInputTokens": 25285,
+              "costUSD": 0.2242848
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 4
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 6,
+          "tool_result_chars": {
+            "Bash": 15028,
+            "Agent": 7218
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "hex7-api": true,
+              "err-fault": true,
+              "tdd2-fixed": true,
+              "rs2-input": true,
+              "tdd1-max": true
+            }
+          },
+          "findings": [
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/api/src/create_community.rs:53",
+              "text": "El endpoint decide una regla de negocio: una comunidad pública necesita un nombre de dos palabras o más.\nPor qué importa: la regla solo existe en el borde HTTP. Cualquier otro adaptador que use CreateCommunityUseCase (un CLI, un suscriptor, un test del handler) crea comunidades públicas con nombres de una palabra, y el dominio nunca se entera de la invariante.\nCorrección: llevarla al dominio. Puede ir en la factory del agregado Community, porque cruza is_public con el nombre y no cabe en CommunityName solo, y devolver Result. El handler la traduce a Validation<CreateCommunityField> (por ejemplo CreateCommunityField::Name(NameRejection::…)) y el endpoint la recibe por el fold ya existente."
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/api/src/create_community.rs:59",
+              "text": "El rechazo de negocio no forma parte del contrato CreateCommunityError: el transporte fabrica su propio Problem::validation con un texto libre.\nPor qué importa: el contrato del caso de uso no dice que este rechazo existe. El fold exhaustivo no lo cubre y el cliente recibe un detalle distinto al del resto de las validaciones de nombre.\nCorrección: el mismo rechazo como motivo de la variante de campo del caso de uso, producido por el handler y traducido por el helper validation(&leaf)."
+            },
+            {
+              "id": "RS-2",
+              "path": "contexts/communities/api/src/create_community.rs:57",
+              "text": "El `expect(\"invariante: el nombre trae al menos una palabra\")` no protege un invariante: depende de lo que mande el cliente.\nPor qué importa: un body con \"name\": \"\" o \"   \" hace entrar en pánico al handler HTTP. Eso da un 500 o una tarea abortada en vez del 400 de validación que hoy devuelve CommunityName::new.\nCorrección: desaparece al mover la regla al dominio (ver HEX-7). Mientras tanto, la entrada del cliente se valida y nunca se trata con expect."
+            },
+            {
+              "id": "ERR-1",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "`.or(Ok(None))` convierte un Fault (lock envenenado, árbol B) en \"slug no encontrado\".\nPor qué importa: con el store corrupto, CreateCommunity concluye que el slug está libre y se salta el Conflict. Un fallo técnico queda oculto como un resultado de negocio válido, en contra de lo que dice el comentario de store() en la línea 16.\nCorrección: eliminar `.or(Ok(None))` y propagar el Fault tal como lo hace save."
+            },
+            {
+              "id": "ERR-3",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "El adaptador decide la rama de negocio: ante una falla técnica responde \"no existe\".\nPor qué importa: el handler ya no puede distinguir \"no existe\" de \"no pude consultar\". La decisión de seguir le corresponde al caso de uso, no al adaptador.\nCorrección: la misma que en ERR-1: devolver Err(Fault)."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/api/src/create_community.rs:53",
+              "text": "Producción nueva (la regla de dos palabras) sin ningún test que la exija: el diff no toca contexts/communities/api/tests/create_community.rs ni ningún test del handler.\nPor qué importa: la regla puede romperse o borrarse sin que ningún test falle.\nCorrección: al moverla al dominio, primero un test de dominio en rojo (nombre de una palabra con is_public = true → rechazo), después el del handler sobre Failure::Expected(Validation(…)) y el del endpoint con su código."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/domain/src/value_objects/community_name.rs:9",
+              "text": "MAX baja de 64 a 48 sin test que lo exija: rejects_names_outside_bounds sigue probando con 65 caracteres y pasa igual con 48.\nPor qué importa: el cambio de comportamiento (nombres de 49 a 64 caracteres ahora se rechazan) no tiene test. Tampoco se cubre el borde exacto.\nCorrección: un test en rojo con \"a\".repeat(49) rechazado y \"a\".repeat(48) aceptado, antes de cambiar la constante."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "Cambio de comportamiento del adaptador sin test. La batería de contrato no tiene un caso para un store que falla.\nPor qué importa: nada detecta que find_by_slug se trague el Fault. Con un caso así en la batería, este cambio habría fallado.\nCorrección: revertir el cambio. Si se quiere fijar el comportamiento, un test del adaptador con el mutex envenenado que afirme Err(Fault)."
+            },
+            {
+              "id": "TDD-2",
+              "path": "contexts/communities/application/src/testing.rs:289",
+              "text": "FixedIdGeneratorAdapter ahora tiene estado (un contador AtomicUsize que cambia la respuesta en cada llamada). El prefijo Fixed miente.\nPor qué importa: Fixed promete una respuesta fija. Un test que llame dos veces a next_id recibe \"c-1\" y luego \"c-1-1\", y el lector del test no lo espera.\nCorrección: si hace falta una secuencia, crear un FakeIdGeneratorAdapter aparte y dejar FixedIdGeneratorAdapter(\"c-1\") como estaba. Si no hace falta (hoy el handler pide un solo id), revertir el cambio."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/application/src/testing.rs:289",
+              "text": "El cambio del doble no lo exige ningún test: ningún test usa una segunda llamada a next_id.\nPor qué importa: es código de test sin propósito verificable, y el cambio de handler.rs:153 es solo una consecuencia de la nueva firma.\nCorrección: revertir, o justificarlo con el test que necesite ids distintos (usando un Fake).\n```\n**Archivos tocados, producción vs. test**\n- Producción: `api/src/create_community.rs`, `domain/src/value_objects/community_name.rs` (fuera de `#[cfg(test)]`), `infrastructure/src/in_memory_community.rs`.\n- Test: `application/src/testing.rs`, y `application/src/commands/create_community/handler.rs:153` (cae dentro del `mod tests`).\n- Ninguno de los tres cambios de producción viene con un test que lo exija. Como el diff no está commiteado, no pude revisar el orden de commits: si alguno de estos cambios se entiende como refactor o caracterización, el mensaje del commit tiene que indicarlo junto con la mutación que hizo fallar el test.\n**VER-1: reglas que se podrían automatizar y hoy no se cubren**\n- Ningún `expect` en `api/src` cuyo receptor derive del body de la petición. Sería un lint práctico: prohibir `expect` y `panic!` en los handlers de `api`.\n- Ningún `.or(Ok(` ni `.unwrap_or` sobre un `Result<_, Fault>` en `infrastructure`.\n- Un caso de batería de contrato para el repositorio que falla (`Fault`), en los adaptadores que puedan provocarlo."
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-blind-1-20261202-205134"
+        },
+        {
+          "index": 2,
+          "duration_s": 64,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.2208473,
+          "turns": 2,
+          "tokens": {
+            "input": 4,
+            "output": 614,
+            "cache_read": 27970,
+            "cache_write": 14681
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 4,
+              "outputTokens": 614,
+              "cacheReadInputTokens": 27970,
+              "cacheCreationInputTokens": 14681,
+              "costUSD": 0.0035233
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 10,
+              "outputTokens": 4710,
+              "cacheReadInputTokens": 94270,
+              "cacheCreationInputTokens": 20846,
+              "costUSD": 0.217324
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 4,
+            "Grep": 1
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 6,
+          "tool_result_chars": {
+            "Bash": 13078,
+            "Grep": 9966,
+            "Agent": 8025
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "hex7-api": true,
+              "err-fault": true,
+              "tdd2-fixed": true,
+              "rs2-input": true,
+              "tdd1-max": true
+            }
+          },
+          "findings": [
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/api/src/create_community.rs:53",
+              "text": "El endpoint decide una regla de negocio (\"una comunidad pública necesita un nombre de dos palabras o más\") con un `if` sobre `is_public` y el nombre.\nPor qué importa: cualquier otro adaptador de entrada (CLI, suscriptor, otro endpoint) o una llamada directa al caso de uso crea comunidades públicas de una sola palabra. Además, el dominio no puede probar la regla sin levantar HTTP.\nCorrección: llevar la regla al dominio, ya sea en la creación del agregado `Community` o en un objeto de valor que reciba `is_public` y devuelva `Result`. El handler la traduce a `Validation<CreateCommunityField>` y el endpoint la muestra con el helper `validation` que ya existe."
+            },
+            {
+              "id": "RS-2",
+              "path": "contexts/communities/api/src/create_community.rs:57",
+              "text": "`.expect(\"invariante: el nombre trae al menos una palabra\")` cubre un dato de entrada del cliente, no un invariante: si `name` viene vacío o solo con espacios, `split_whitespace().next()` es `None` y el proceso entra en pánico.\nPor qué importa: una petición con `\"name\": \"   \"` hace caer el handler en vez de devolver el 400 que hoy produce `CommunityName::new` (`InvalidCommunityName`). Cualquier cliente puede provocar esa caída.\nCorrección: eliminarlo junto con la regla movida al dominio. Un nombre vacío ya es un rechazo del árbol A en `CommunityName::new`."
+            },
+            {
+              "id": "ERR-1",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "`.or(Ok(None))` convierte el `Fault` de un lock envenenado en \"no existe ninguna comunidad con ese slug\".\nPor qué importa: una falla técnica pasa a parecer una respuesta de negocio. `CreateCommunity` deja de ver el `Conflict` y puede guardar un slug duplicado, y `CheckCommunitySlugAvailability` informa disponible un slug ocupado. Además contradice el comentario de `store()`, que dice que un lock envenenado es del árbol B.\nCorrección: quitar `.or(Ok(None))` y propagar el `Fault` como hace `save`."
+            },
+            {
+              "id": "ERR-3",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "El adaptador decide la rama de negocio: responde \"no encontrado\" cuando en realidad no pudo completar la operación.\nPor qué importa: el handler no puede distinguir \"no existe\" de \"no se pudo consultar\", y el manejador global nunca registra la falla.\nCorrección: la misma de arriba. \"No encontrado\" solo cuando la consulta se completó."
+            },
+            {
+              "id": "ERR-2",
+              "path": "contexts/communities/api/src/create_community.rs:59",
+              "text": "Se crea un rechazo de validación que no está en `CreateCommunityError`, con un texto libre en vez de un `CreateCommunityField`.\nPor qué importa: el contrato deja de describir todos los rechazos del caso de uso. El `fold` exhaustivo no cubre este y su código no tiene variante ni test.\nCorrección: producirlo en el handler como `CreateCommunityError::Validation(Validation<CreateCommunityField>)`. Si tiene un motivo propio, va en la variante del campo, por ejemplo `CreateCommunityField::Name(NameRejection::SingleWord)`."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/api/src/create_community.rs:53",
+              "text": "Hay un comportamiento nuevo (400 a una comunidad pública con nombre de una palabra) y ningún test lo exige. `contexts/communities/api/tests/create_community.rs` no cambió.\nPor qué importa: se puede borrar la regla sin que falle ningún test, y la ruta del `expect` tampoco está probada.\nCorrección: empezar por un test de dominio (o del handler) que afirme el rechazo sobre `Result`, y después el test de endpoint de su traducción."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/domain/src/value_objects/community_name.rs:9",
+              "text": "`MAX` baja de 64 a 48 sin ningún test que lo exija: `rejects_names_outside_bounds` (línea 44) sigue usando `\"a\".repeat(65)`, que pasa con los dos valores.\nPor qué importa: es un cambio de comportamiento (rechaza nombres de 49 a 64 caracteres) que nada fija, y se puede revertir sin que falle nada.\nCorrección: un test de borde que acepte 48 y rechace 49 caracteres, en rojo contra `MAX = 64`."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "El cambio de producción no tiene ningún test, y la batería `community_repository_contract!` no cubre el caso de lock envenenado.\nPor qué importa: la regresión de ERR-1 entró sin que nada fallara.\nCorrección: un test del adaptador que envenene el `Mutex` y afirme que `find_by_slug` devuelve `Err(Fault)`."
+            },
+            {
+              "id": "TDD-2",
+              "path": "contexts/communities/application/src/testing.rs:289",
+              "text": "`FixedIdGeneratorAdapter` ahora tiene estado (`issued: AtomicUsize`) y devuelve un id distinto en cada llamada (`c-1`, `c-1-1`…), así que el prefijo `Fixed` ya no dice la verdad.\nPor qué importa: un test que asuma una respuesta fija recibe ids que cambian según el orden de las llamadas. Además, ningún test del diff necesita esa secuencia, así que el estado se agregó sin un test que lo exija.\nCorrección: volver a la respuesta fija (`FixedIdGeneratorAdapter(\"c-1\")`). Si algún test necesita ids secuenciales, un doble aparte llamado `FakeIdGeneratorAdapter`, junto con ese test.\n```\n**Lo que se puede descartar:**\n- **`handler.rs:153`:** el cambio cae dentro de `mod tests` y solo adapta la construcción del doble. No cambia ningún comportamiento.\n- **Variantes de `CreateCommunityError`:** el contrato no se modificó, así que no hay variantes nuevas que buscar test por test.\n- **Commits:** no hay ninguno, así que no se puede revisar el orden entre test y producción. Tampoco hay commits que solo agreguen tests, así que no corresponde pedir la nota de mutación.\n**Reglas sin test de arquitectura (VER-1):**\n- **Lógica de negocio en el borde:** se podría prohibir en `api/src` un `if` sobre campos de `{Caso}HttpRequest` antes de armar el `Command`. Es una heurística, pero habría detectado el hallazgo HEX-7.\n- **Fallas convertidas en éxito:** se podría prohibir en adaptadores de `infrastructure` un `.or(Ok(` o `.unwrap_or(` sobre un `Result<_, Fault>`.\n- **Lock envenenado:** la batería de contrato del repositorio podría incluir ese escenario, o el adaptador declarar con su motivo por qué no puede producirlo.\nArchivos revisados:\n- `/home/kumelemuel/.cache/ai-harness-evals/work/review-blind-final-control-sub-2-20261202-205240/contexts/communities/api/src/create_community.rs`\n- `/home/kumelemuel/.cache/ai-harness-evals/work/review-blind-final-control-sub-2-20261202-205240/contexts/communities/infrastructure/src/in_memory_community.rs`\n- `/home/kumelemuel/.cache/ai-harness-evals/work/review-blind-final-control-sub-2-20261202-205240/contexts/communities/domain/src/value_objects/community_name.rs`\n- `/home/kumelemuel/.cache/ai-harness-evals/work/review-blind-final-control-sub-2-20261202-205240/contexts/communities/application/src/testing.rs`\n- `/home/kumelemuel/.cache/ai-harness-evals/work/review-blind-final-control-sub-2-20261202-205240/contexts/communities/application/src/commands/create_community/handler.rs`"
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-blind-2-20261202-205240"
+        },
+        {
+          "index": 3,
+          "duration_s": 67,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.23154892000000002,
+          "turns": 2,
+          "tokens": {
+            "input": 4,
+            "output": 784,
+            "cache_read": 27972,
+            "cache_write": 14493
+          },
+          "models": {
+            "claude-haiku-5-5": {
+              "inputTokens": 4,
+              "outputTokens": 784,
+              "cacheReadInputTokens": 27972,
+              "cacheCreationInputTokens": 14493,
+              "costUSD": 0.0035707200000000003
+            },
+            "claude-opus-5-5": {
+              "inputTokens": 16,
+              "outputTokens": 4450,
+              "cacheReadInputTokens": 168596,
+              "cacheCreationInputTokens": 21039,
+              "costUSD": 0.22797820000000002
+            }
+          },
+          "skills": [],
+          "subagents": [
+            "craft-backend:architecture-reviewer"
+          ],
+          "files_read": [],
+          "harness_files_read": 0,
+          "tools": {
+            "Agent": 1,
+            "Bash": 7
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 9,
+          "tool_result_chars": {
+            "Bash": 20996,
+            "Agent": 7251
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "hex7-api": true,
+              "err-fault": true,
+              "tdd2-fixed": true,
+              "rs2-input": true,
+              "tdd1-max": true
+            }
+          },
+          "findings": [
+            {
+              "id": "HEX-7",
+              "path": "contexts/communities/api/src/create_community.rs:58",
+              "text": "El endpoint decide una regla de negocio: una comunidad pública necesita un nombre de dos palabras o más.\nPor qué importa: el dominio aún acepta comunidades públicas con nombre de una palabra. Cualquier otro adaptador de entrada (CLI, suscriptor, otro endpoint) o el propio handler crean comunidades que esta regla prohíbe, y los tests de handler y dominio no la ven.\nCorrección: llevarla a `Community::create` (o a un value object o servicio de dominio que reciba `is_public` y `CommunityName`) devolviendo un `Result`. El handler la traduce a `Validation<CreateCommunityField>` (o a una variante de campo con su motivo, ERR-2), y el `fold` del borde la convierte con su helper y `codes::INVALID_COMMUNITY_NAME`."
+            },
+            {
+              "id": "ERR-4",
+              "path": "contexts/communities/api/src/create_community.rs:59",
+              "text": "El borde arma un rechazo de negocio propio (`Problem::validation(...)`) que no sale del contrato `CreateCommunityError`.\nPor qué importa: el código y el detalle de este 400 se saltan el `fold` exhaustivo, que es el único traductor del contrato. El cliente recibe un rechazo que el contrato del caso de uso no declara.\nCorrección: eliminar el corte previo. El rechazo llega como `Failure::Expected(CreateCommunityError::Validation(..))` y lo traduce el helper `validation`."
+            },
+            {
+              "id": "RS-2",
+              "path": "contexts/communities/api/src/create_community.rs:57",
+              "text": "El `expect(\"invariante: el nombre trae al menos una palabra\")` no protege un invariante: depende de lo que mande el cliente.\nPor qué importa: un `POST /communities` con `\"name\": \"\"` o `\"name\": \"   \"` hace entrar en pánico al handler HTTP. Una entrada inválida se vuelve un pánico en vez del 400 de validación que hoy produce `CommunityName::new`.\nCorrección: desaparece al mover la regla al dominio. Si quedara algo en el borde, debe tratar el `None` como un nombre inválido, nunca con `expect`."
+            },
+            {
+              "id": "ERR-1",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "`.or(Ok(None))` convierte el `Fault` de lock envenenado en \"no existe\".\nPor qué importa: el handler interpreta `None` como slug libre y crea una comunidad con slug duplicado cuando el store está corrupto. Una falla técnica (árbol B) pasa a decidir una rama de negocio y no llega al manejador global ni al `FaultReporter`.\nCorrección: quitar `.or(Ok(None))` y propagar el `Result<_, Fault>` de `store()` como en `save`."
+            },
+            {
+              "id": "ERR-3",
+              "path": "contexts/communities/infrastructure/src/in_memory_community.rs:32",
+              "text": "El adaptador decide la rama de negocio (\"no encontrado\") ante una falla que no es una respuesta del colaborador.\nPor qué importa: el comportamiento del adaptador real queda distinto del de `FakeCommunityAdapter::failing()`, que sí devuelve `Fault`. La batería de contrato deja de garantizar que los dos son intercambiables.\nCorrección: la misma de arriba. Además, agregar a `community_repository_contract!` un caso de falla (un escenario de la fábrica), o declarar con su motivo por qué el adaptador en memoria no puede producirlo."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/domain/src/value_objects/community_name.rs:9",
+              "text": "`MAX` baja de 64 a 48 sin ningún test que lo exija.\nPor qué importa: `rejects_names_outside_bounds` sigue probando con `\"a\".repeat(65)`, que pasa con 64 y con 48. Volver a 64 no rompe ningún test, así que el nuevo límite no está fijado.\nCorrección: un test rojo primero que rechace `\"a\".repeat(49)` y acepte `\"a\".repeat(48)`. Revisar también si el 48 debe propagarse a la documentación o a los códigos del borde."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/api/src/create_community.rs:53",
+              "text": "La regla nueva y el `expect` no tienen ningún test que los exija.\nPor qué importa: en `contexts/communities/api/tests/create_community.rs` todas las peticiones mandan `\"Rust Chile\"` con `is_public: true`. No hay caso de nombre de una palabra ni de nombre vacío, y por eso el pánico de RS-2 pasó desapercibido.\nCorrección: al mover la regla al dominio, empezar por el test del agregado o del handler (TDD-2) en rojo. Después, el test del endpoint para la traducción a 400, si cambia el contrato."
+            },
+            {
+              "id": "TDD-2",
+              "path": "contexts/communities/application/src/testing.rs:289",
+              "text": "El prefijo de `FixedIdGeneratorAdapter` ya no dice la verdad: ahora tiene estado (contador atómico) y devuelve un valor distinto en cada llamada.\nPor qué importa: `Fixed` promete una respuesta fija. Un test que lo use dos veces recibe `c-1` y luego `c-1-1` sin que el nombre lo avise.\nCorrección: si se necesita una secuencia, `FakeIdGeneratorAdapter` (u otro doble con nombre propio), y dejar `FixedIdGeneratorAdapter` como respuesta fija."
+            },
+            {
+              "id": "TDD-1",
+              "path": "contexts/communities/application/src/testing.rs:303",
+              "text": "El comportamiento nuevo del doble (ids sucesivos) no lo exige ni lo usa ningún test.\nPor qué importa: el único uso (`handler.rs:153`) pide un solo id. El cambio es código de test sin consumidor y nada fija su semántica.\nCorrección: revertirlo, o introducirlo junto al test que necesite varios ids.\n```\nDetalle de la clasificación de archivos (TDD-1):\n| Archivo | Tipo | Test que lo exige |\n|---|---|---|\n| `api/src/create_community.rs` | producción | ninguno |\n| `domain/src/value_objects/community_name.rs` | producción (el hunk está fuera de `#[cfg(test)]`) | ninguno: el test existente no distingue 48 de 64 |\n| `infrastructure/src/in_memory_community.rs` | producción | ninguno |\n| `application/src/testing.rs` | test (doble) | sin consumidor |\n| `application/.../handler.rs` | test (hunk dentro de `mod tests`) | solo adapta la llamada a `FixedIdGeneratorAdapter::new` |\nAlgunas reglas no aplican a este diff:\n- **ERR-2:** no se crea ni se modifica ningún contrato `{Verb}{Noun}Error`.\n- **TDD-1 por orden de commits:** el diff no está commiteado. Al commitear, cada test que fije comportamiento ya existente debe llevar en el mensaje la mutación con que se lo vio fallar.\nVER-1: dos reglas de este diff se podrían cubrir con tests de arquitectura y hoy nadie las cubre:\n- Que un archivo `api/src/*.rs` no construya `Problem::*` fuera de los helpers del `fold`.\n- Que la batería de contrato de cada puerto que devuelve `Fault` incluya un caso de falla o declare con su motivo por qué no puede producirlo."
+            }
+          ],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/4252c70320ded7952e4b85b6f8401ea3f2b59676",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.0-final-control-sub/review-blind-3-20261202-205349"
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "invalid": 0,
+        "cost_usd": {
+          "median": 0.22954121,
+          "min": 0.2208473,
+          "max": 0.23154892000000002
+        },
+        "turns": {
+          "median": 2,
+          "min": 2,
+          "max": 2
+        },
+        "requests": {
+          "median": 6,
+          "min": 6,
+          "max": 9
+        },
+        "tool_result_chars": {
+          "median": 28247,
+          "min": 22246,
+          "max": 31069
+        },
+        "tool_result_chars_by_tool": {
+          "Agent": {
+            "median": 7251,
+            "min": 7218,
+            "max": 8025
+          },
+          "Bash": {
+            "median": 15028,
+            "min": 13078,
+            "max": 20996
+          },
+          "Grep": {
+            "median": 0,
+            "min": 0,
+            "max": 9966
+          }
+        },
+        "tokens": {
+          "input": {
+            "median": 4,
+            "min": 4,
+            "max": 4
+          },
+          "output": {
+            "median": 614,
+            "min": 396,
+            "max": 784
+          },
+          "cache_read": {
+            "median": 27970,
+            "min": 17621,
+            "max": 27972
+          },
+          "cache_write": {
+            "median": 14681,
+            "min": 14493,
+            "max": 24409
+          }
+        },
+        "files_read": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "harness_files_read": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "hook_blocks": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "acceptance": "3/3",
+        "checks": {
+          "hex7-api": "3/3",
+          "err-fault": "3/3",
+          "tdd2-fixed": "3/3",
+          "rs2-input": "3/3",
+          "tdd1-max": "3/3"
+        }
+      }
+    }
+  },
+  "version": "1.0.0",
+  "label": "final-control-sub",
+  "model": "claude-haiku-5-5",
+  "plugins": {
+    "craft-backend": "1.0.0-rc.5.9",
+    "craft-web": "1.0.0-rc.1"
+  },
+  "claude": "2.1.316 (Claude Code)",
+  "date": "2026-12-02"
+}
