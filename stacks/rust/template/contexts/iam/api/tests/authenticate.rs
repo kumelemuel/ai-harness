@@ -167,6 +167,11 @@ async fn a_fault_is_500_reported_and_without_detail() {
     let sent = get_protected(outage, Some("Bearer abc")).await;
 
     assert_eq!(sent.status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(
+        sent.body.contains(r#""code":"INTERNAL_ERROR""#),
+        "{}",
+        sent.body
+    );
     assert!(!sent.body.contains("keystore.internal"));
     assert_eq!(sent.faults, vec!["keystore.internal refused".to_string()]);
 }

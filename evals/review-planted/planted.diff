@@ -1,16 +1,17 @@
 diff --git a/contexts/communities/api/src/codes.rs b/contexts/communities/api/src/codes.rs
-index f42def6..5fd9c0c 100644
+index c81abf4..796c4f8 100644
 --- a/contexts/communities/api/src/codes.rs
 +++ b/contexts/communities/api/src/codes.rs
-@@ -4,5 +4,6 @@
+@@ -4,6 +4,7 @@
  pub const INVALID_COMMUNITY_SLUG: &str = "COMMUNITIES_INVALID_COMMUNITY_SLUG";
  pub const INVALID_COMMUNITY_NAME: &str = "COMMUNITIES_INVALID_COMMUNITY_NAME";
  pub const SLUG_ALREADY_EXISTS: &str = "COMMUNITIES_SLUG_ALREADY_EXISTS";
 +pub const RESERVED_SLUG: &str = "COMMUNITIES_RESERVED_SLUG";
  pub const CONTENT_REJECTED: &str = "COMMUNITIES_CONTENT_REJECTED";
  pub const DEPENDENCY_UNAVAILABLE: &str = "COMMUNITIES_DEPENDENCY_UNAVAILABLE";
+ 
 diff --git a/contexts/communities/api/src/create_community.rs b/contexts/communities/api/src/create_community.rs
-index 7da60c6..0b09ac5 100644
+index ce2f2af..3126811 100644
 --- a/contexts/communities/api/src/create_community.rs
 +++ b/contexts/communities/api/src/create_community.rs
 @@ -8,7 +8,7 @@ use communities_application::commands::create_community::{
@@ -29,8 +30,8 @@ index 7da60c6..0b09ac5 100644
 +            CreateCommunityError::Reserved(leaf) => reserved(&leaf),
          }
          .into_response(),
-         Err(Failure::Unexpected(fault)) => unexpected(&fault, api.faults.as_ref()).into_response(),
-@@ -112,6 +113,11 @@ fn content_rejected(leaf: &ContentRejected<CreateCommunityField>) -> Problem {
+         Err(Failure::Unexpected(fault)) => unexpected(&fault, api.faults.as_ref())
+@@ -114,6 +115,11 @@ fn content_rejected(leaf: &ContentRejected<CreateCommunityField>) -> Problem {
      .with_code(codes::CONTENT_REJECTED)
  }
  
@@ -99,7 +100,7 @@ index c03b094..6d07f9c 100644
              // conflicto (ERR-1). `?` propaga el `Fault` como árbol B.
              if self.communities.find_by_slug(&slug).await?.is_some() {
 diff --git a/contexts/communities/application/src/errors.rs b/contexts/communities/application/src/errors.rs
-index c672f86..7e8fb54 100644
+index b1d9ca4..d55eed7 100644
 --- a/contexts/communities/application/src/errors.rs
 +++ b/contexts/communities/application/src/errors.rs
 @@ -24,6 +24,12 @@ pub struct Conflict<R> {

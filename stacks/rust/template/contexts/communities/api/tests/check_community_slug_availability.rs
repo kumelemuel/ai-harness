@@ -125,7 +125,8 @@ async fn an_invalid_slug_returns_400_with_its_code() {
 
 #[tokio::test]
 async fn an_unexpected_failure_returns_500() {
-    let (status, _, _) = get(|| Err(Failure::Unexpected(Fault::new("db down")))).await;
+    let (status, body, _) = get(|| Err(Failure::Unexpected(Fault::new("db down")))).await;
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body.contains(r#""code":"INTERNAL_ERROR""#), "{body}");
 }

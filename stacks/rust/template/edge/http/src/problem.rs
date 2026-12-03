@@ -120,7 +120,8 @@ impl IntoResponse for Problem {
 pub struct UnexpectedProblem(Problem);
 
 impl UnexpectedProblem {
-    /// El `code` del 500, para el contexto que lo conserva (`codes::INTERNAL_ERROR`).
+    /// El `code` del 500: `codes::INTERNAL_ERROR` en cada contexto, el mismo que
+    /// el de un pánico (`apps/server`).
     pub fn with_code(self, code: &'static str) -> Self {
         Self(self.0.with_code(code))
     }
