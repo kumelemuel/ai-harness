@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.0.0 — 2026-12-02
+
+Plugins: `craft-backend` 1.0.0 y `craft-web` 1.0.0-rc.1 (sin cambios).
+
+Cierra las 13 propuestas P4 de la adopción en kumenity-backend-rust
+(1.0.0-rc.5.1 a 1.0.0-rc.5.11): `Problem` con `StatusCode`, modo legacy
+separable con un fixture por capas para cada detector, HEX-6 sobre un módulo
+`domain` de application, la feature `testing` solo en pruebas, `Extension` en
+`Option`, un 500 solo desde `unexpected`, `tokio` sin features en el workspace
+y `members` explícitos, `check_moves.py` y la receta para partir un crate
+legacy, partir una rebanada con un helper compartido, la limpieza de la caché
+de las katas y la kata `review-blind`. Sin cambios de contenido respecto de
+1.0.0-rc.5.11.
+
+### Cambiado
+- Para sincronizar desde `v1.0.0-rc.5`: tests nuevos
+  `tdd_2_testing_feature_only_in_dev_dependencies` y
+  `tdd_2_testing_modules_are_gated` (`tests/contracts.rs`),
+  `err_4_extensions_are_optional` y
+  `err_4_internal_server_error_only_at_the_edge` (`tests/errors.rs`), y los
+  `*_are_checked_in_layered_contexts` sobre `tests/fixtures/layered/`.
+  `tools/architecture/Cargo.toml` gana la feature `legacy` (por defecto); sin
+  contextos legacy, el modo se puede borrar entero (README del stack). La
+  detección de código de test pasa a `tests/common/mod.rs` (`TestCode`).
+  Ninguna clave existente cambia.
+
+### Katas
+- `main` (1.0.0-rc.5.11) contra `v1.0.0-rc.5` como control intercalado, en
+  paralelo: 3/3 en las cuatro katas en las dos configuraciones. Renombre
+  $0.87 frente a $1.01, slug $0.60 frente a $0.54, revisión $0.27 frente a
+  $0.25, revisión ciega $0.22 frente a $0.23: rangos solapados en las cuatro,
+  ningún efecto establecido. El revisor de rc.5 también detecta las cinco
+  violaciones de `review-blind` (`evals/README.md`).
+
 ## 1.0.0-rc.5.11 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0-rc.5.9 (sin cambios), `craft-web` 1.0.0-rc.1
