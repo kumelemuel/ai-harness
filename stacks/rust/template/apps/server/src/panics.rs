@@ -66,7 +66,7 @@ mod tests {
     }
 
     /// `/panic` hace pánico con un literal (`&str`); `/formatted`, con un
-    /// mensaje formateado (`String`).
+    /// mensaje formateado (`String`); `/opaque`, con un valor que no es texto.
     async fn panic_through(
         reporter: Arc<SpyFaultReporterAdapter>,
         uri: &str,
@@ -76,6 +76,14 @@ mod tests {
                 "/panic",
                 get(|| async {
                     panic!("invariante: boom");
+                    #[allow(unreachable_code)]
+                    ""
+                }),
+            )
+            .route(
+                "/opaque",
+                get(|| async {
+                    std::panic::panic_any(42_u8);
                     #[allow(unreachable_code)]
                     ""
                 }),
@@ -137,6 +145,14 @@ mod tests {
         assert_eq!(
             reported_after("/formatted").await,
             ["panic while handling a request: invariante: boom formateado"]
+        );
+    }
+
+    #[tokio::test]
+    async fn err_4_a_non_string_panic_is_reported() {
+        assert_eq!(
+            reported_after("/opaque").await,
+            ["panic while handling a request: non-string panic payload"]
         );
     }
 }
