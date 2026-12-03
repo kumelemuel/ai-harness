@@ -8,7 +8,8 @@ use std::any::Any;
 use std::sync::Arc;
 use tower_http::catch_panic::CatchPanicLayer;
 
-/// `code` del 500 de un pánico.
+/// `code` del 500 de un pánico: el mismo que `codes::INTERNAL_ERROR` del 500
+/// de cada contexto.
 const INTERNAL_ERROR: &str = "INTERNAL_ERROR";
 
 /// Última red del árbol B: un `panic!` (un invariante roto) responde el 500

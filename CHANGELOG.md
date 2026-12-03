@@ -12,6 +12,10 @@ Plugins: `craft-backend` 1.0.1, `craft-web` 1.0.0-rc.1 (sin cambios).
   el mensaje del pánico y responde `unexpected(&fault, reporter)
   .with_code("INTERNAL_ERROR")`, como kumenity (R26, R28b). Se quita la nota de
   límite conocido de 1.0.0 en la regla del 500.
+- **Un solo 500 en la plantilla**: el `fold` de cada contexto (`iam`,
+  `communities`) responde su `Fault` con `.with_code(codes::INTERNAL_ERROR)`,
+  el mismo `code` que el de un pánico; antes iba sin `code` y el cliente veía
+  dos formas del mismo 500 (kumenity, D14).
 
 ## 1.0.0 — 2026-12-02
 

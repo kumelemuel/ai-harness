@@ -244,6 +244,8 @@ async fn fault_returns_generic_500_and_is_reported_without_leaking() {
 
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(content_type, "application/problem+json");
+    // El mismo `code` que el 500 de un pánico (`apps/server`).
+    assert!(body.contains(r#""code":"INTERNAL_ERROR""#), "{body}");
     assert!(
         !body.contains("db.internal"),
         "el detalle no sale al cliente: {body}"

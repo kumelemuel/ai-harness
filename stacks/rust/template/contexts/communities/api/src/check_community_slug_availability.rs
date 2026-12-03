@@ -49,7 +49,9 @@ pub(crate) async fn handle(
             CheckCommunitySlugAvailabilityError::Validation(leaf) => validation(&leaf),
         }
         .into_response(),
-        Err(Failure::Unexpected(fault)) => unexpected(&fault, api.faults.as_ref()).into_response(),
+        Err(Failure::Unexpected(fault)) => unexpected(&fault, api.faults.as_ref())
+            .with_code(codes::INTERNAL_ERROR)
+            .into_response(),
     }
 }
 
