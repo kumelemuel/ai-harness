@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.1 — 2026-12-03
+
+Plugins: `craft-backend` 1.0.1, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Corregido
+- **Un pánico responde por `unexpected` y queda reportado** (ERR-4, RS-2):
+  `apps/server` de la plantilla usaba `CatchPanicLayer::new()`, cuyo 500 no
+  es Problem Details ni pasa por el `FaultReporter`. Ahora
+  `CatchPanicLayer::custom` (`apps/server/src/panics.rs`) arma un `Fault` con
+  el mensaje del pánico y responde `unexpected(&fault, reporter)
+  .with_code("INTERNAL_ERROR")`, como kumenity (R26, R28b). Se quita la nota de
+  límite conocido de 1.0.0 en la regla del 500.
+
 ## 1.0.0 — 2026-12-02
 
 Plugins: `craft-backend` 1.0.0 y `craft-web` 1.0.0-rc.1 (sin cambios).
