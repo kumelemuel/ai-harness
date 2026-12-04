@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.3.0 — 2026-12-04
+
+Plugins: `craft-backend` 1.3.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **El almacén garantiza la unicidad en la plantilla** (PER-3, ERR-3):
+  `CommunityRepository::insert` responde `CommunityInsertion::{Inserted,
+  SlugTaken}`, y `save` queda como actualización. `InMemoryCommunityAdapter` y
+  `FakeCommunityAdapter` comparan y guardan bajo el mismo bloqueo.
+  `create_community` conserva la lectura previa como optimización (no
+  consulta a moderación con un slug tomado), pero el conflicto que vale es el
+  de `insert`.
+- **Batería de contrato**: casos `inserts_a_community_with_a_free_slug`,
+  `insert_with_a_taken_slug_is_slug_taken` y
+  `concurrent_inserts_of_a_slug_keep_one`, este último con 8 hilos reales.
+  `FakeCommunityAdapter::stale_reads()` simula la carrera en los tests del
+  handler.
+
+### Cambiado
+- El ejemplo de batería con IO real de la guía del stack usa un runtime
+  compartido de varios hilos, porque el caso concurrente llama a `run` desde
+  varios hilos a la vez.
+- Sin cambios en `tools/architecture` ni en `baseline.txt`. En un proyecto
+  adoptado, pasar del par "buscar y guardar" a `insert` es trabajo de una
+  rebanada.
+
 ## 1.2.0 — 2026-12-04
 
 Plugins: `craft-backend` 1.2.0, `craft-web` 1.0.0-rc.1 (sin cambios).

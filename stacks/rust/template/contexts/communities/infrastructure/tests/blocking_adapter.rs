@@ -11,6 +11,7 @@
 //! README del stack ("Adaptador bloqueante").
 
 use communities_application::ports::outbound::CommunityRepository;
+use communities_application::ports::outbound::dtos::CommunityInsertion;
 use communities_application::testing::block_on;
 use communities_domain::Community;
 use communities_domain::value_objects::CommunitySlug;
@@ -76,6 +77,19 @@ impl CommunityRepository for FakeCommunityAdapter {
                 return Err(Fault::new("fake repository outage"));
             }
             blocking(move || block_on(inner.find_by_slug(&slug))).await?
+        })
+    }
+
+    fn insert<'a>(
+        &'a self,
+        community: &'a Community,
+    ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>> {
+        let (inner, community, failing) = (self.inner.clone(), community.clone(), self.failing);
+        Box::pin(async move {
+            if failing {
+                return Err(Fault::new("fake repository outage"));
+            }
+            blocking(move || block_on(inner.insert(&community))).await?
         })
     }
 

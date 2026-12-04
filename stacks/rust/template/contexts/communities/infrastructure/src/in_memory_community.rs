@@ -1,4 +1,5 @@
 use communities_application::ports::outbound::CommunityRepository;
+use communities_application::ports::outbound::dtos::CommunityInsertion;
 use communities_domain::Community;
 use communities_domain::value_objects::{CommunityId, CommunitySlug};
 use kernel::{BoxFuture, Fault};
@@ -29,6 +30,22 @@ impl CommunityRepository for InMemoryCommunityAdapter {
         let result = self
             .store()
             .map(|store| store.values().find(|c| c.slug() == slug).cloned());
+        Box::pin(ready(result))
+    }
+
+    fn insert<'a>(
+        &'a self,
+        community: &'a Community,
+    ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>> {
+        // Comparar y guardar bajo el mismo bloqueo: atómico, como el índice
+        // único de un almacén real (PER-3).
+        let result = self.store().map(|mut store| {
+            if store.values().any(|c| c.slug() == community.slug()) {
+                return CommunityInsertion::SlugTaken;
+            }
+            store.insert(community.id().clone(), community.clone());
+            CommunityInsertion::Inserted
+        });
         Box::pin(ready(result))
     }
 

@@ -316,18 +316,37 @@ communities_application::community_repository_contract! {
     run: block_on,
 }
 
-// infrastructure/src/postgres_community.rs: un adaptador con IO real
+// infrastructure-postgres/src/postgres_community.rs: un adaptador con IO real.
+// `run` se llama desde varios hilos a la vez (el caso concurrente): entra a un
+// runtime compartido de varios hilos, el mismo en el que vive el pool.
+fn on_runtime<F: std::future::Future>(future: F) -> F::Output {
+    static RUNTIME: std::sync::OnceLock<tokio::runtime::Runtime> = std::sync::OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("invariante: el runtime de tokio de los tests arranca")
+        })
+        .block_on(future)
+}
+
 communities_application::community_repository_contract! {
     new_adapter: PostgresCommunityAdapter::new(pool()),
-    run: |future| {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("invariante: el runtime de tokio de los tests arranca")
-            .block_on(future)
-    },
+    run: on_runtime,
 }
 ```
+
+**Unicidad (PER-3).** Un puerto con una clave única separa el alta de la
+actualización. El alta (`insert`) responde un DTO por concepto
+(`CommunityInsertion::{Inserted, SlugTaken}`, en `ports/outbound/dtos/`): que el slug ya
+exista es éxito del puerto, porque el almacén respondió (ERR-3). La batería tiene un caso por
+respuesta y uno de altas concurrentes, que la macro corre en hilos reales
+(`std::thread::scope`), cada uno con su `run`. El adaptador en memoria compara y guarda bajo
+el mismo bloqueo; uno con base de datos traduce la violación del índice único a `SlugTaken`,
+nunca a `Fault`. El handler puede leer antes (`find_by_slug`) para fallar rápido, pero el
+conflicto que vale es el de `insert`: el doble `FakeCommunityAdapter::stale_reads()` simula
+la carrera entre la lectura y el alta.
 
 - **Por qué `async` sin ejecutor.** `block_on` solo sirve para futures que resuelven de
   inmediato, y un adaptador con IO necesita un runtime real. La batería no elige: cada caller
