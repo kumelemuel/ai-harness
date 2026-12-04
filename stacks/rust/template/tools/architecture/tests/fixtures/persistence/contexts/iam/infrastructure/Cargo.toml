@@ -1,10 +1,15 @@
 [package]
 name = "iam-infrastructure"
 
+# PER-4: drivers en la infraestructura en memoria, por paquete real (`db` es
+# `sqlx-postgres`), en `[dev-dependencies]` y en `[target.…]`.
 [dependencies]
 kernel.workspace = true
 iam-application.workspace = true
+db = { package = "sqlx-postgres", version = "0.8" }
 
-# PER-4: un driver en la infraestructura en memoria.
 [dev-dependencies]
-sqlx.workspace = true
+testcontainers.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+redis.workspace = true

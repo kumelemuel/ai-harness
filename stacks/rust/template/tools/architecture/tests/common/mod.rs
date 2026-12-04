@@ -258,13 +258,17 @@ pub fn crates() -> Vec<Crate> {
     crates_at(&root())
 }
 
-/// `billing-iam` → `("billing", "iam")` si los dos son contextos distintos.
-pub fn bridge_pair(name: &str, contexts: &[String]) -> Option<(String, String)> {
-    contexts.iter().find_map(|consumer| {
-        let provider = name.strip_prefix(consumer.as_str())?.strip_prefix('-')?;
-        (provider != consumer && contexts.iter().any(|c| c == provider))
-            .then(|| (consumer.clone(), provider.to_string()))
-    })
+/// Lecturas de un nombre de puente como `{consumidor}-{proveedor}`, con dos
+/// contextos distintos que existen: `billing-iam` → `[("billing", "iam")]`.
+pub fn bridge_pairs(name: &str, contexts: &[String]) -> Vec<(String, String)> {
+    contexts
+        .iter()
+        .filter_map(|consumer| {
+            let provider = name.strip_prefix(consumer.as_str())?.strip_prefix('-')?;
+            (provider != consumer && contexts.iter().any(|c| c == provider))
+                .then(|| (consumer.clone(), provider.to_string()))
+        })
+        .collect()
 }
 
 /// [`crates`] sobre un workspace cualquiera (los tests lo usan con fixtures).
@@ -349,12 +353,18 @@ pub fn crates_at(root: &Path) -> Vec<Crate> {
             .expect("invariante: directorio con nombre")
             .to_string_lossy()
             .to_string();
-        let pair = bridge_pair(&name, &contexts).unwrap_or_else(|| {
-            panic!(
+        let mut pairs = bridge_pairs(&name, &contexts);
+        let pair = match pairs.len() {
+            1 => pairs.remove(0),
+            0 => panic!(
                 "bridges/{name} no nombra dos contextos de contexts/: un puente se llama \
                  {{consumidor}}-{{proveedor}} (README del stack, «Disposición (RS-1)»)"
-            )
-        });
+            ),
+            _ => panic!(
+                "bridges/{name} admite más de una lectura como {{consumidor}}-{{proveedor}} \
+                 ({pairs:?}): renombra el puente o un contexto"
+            ),
+        };
         let mut krate = load(bridge_dir, Layer::Bridge, None);
         krate.bridge = Some(pair);
         crates.push(krate);

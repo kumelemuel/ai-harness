@@ -1,0 +1,7 @@
+[package]
+name = "iam-infrastructure-mongo"
+
+# PER-1: el ADR de `iam` (0002) solo decide PostgreSQL.
+[dependencies]
+kernel.workspace = true
+mongodb.workspace = true

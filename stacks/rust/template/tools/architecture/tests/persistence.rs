@@ -1,40 +1,53 @@
-//! Persistencia por contexto (PER-1, PER-4).
+//! Persistencia por contexto (PER-1, PER-2, PER-4).
 //!
 //! Un crate `contexts/{ctx}/infrastructure-{tecnología}` es la infraestructura
 //! de `{ctx}` para esa tecnología: el único lugar donde se declara un driver de
-//! base o su contenedor de pruebas (PER-4), y cada uno necesita un ADR de
-//! persistencia que nombre su contexto (PER-1).
+//! base o su contenedor de pruebas (PER-4). Si declara un driver, necesita un
+//! ADR de persistencia vigente que nombre su contexto y su tecnología (PER-1).
 
 mod common;
 
 use common::{
-    Crate, Layer, assert_no_violations, crates, crates_at, dependency_key, relative, root,
+    Crate, Layer, assert_no_violations, crates, crates_at, declared_dependencies, dependency_key,
+    dependency_names, relative, root, workspace_dependencies_at, workspace_members_at,
 };
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-/// Drivers de base, clientes de almacén y contenedores de prueba (PER-4).
-/// Se compara el paquete real, no la clave del manifiesto.
-const DATABASE_DRIVERS: &[&str] = &[
+/// Familias de drivers de base, clientes de almacén, pools, migradores y
+/// contenedores de prueba (PER-4). Cuenta el paquete real (no la clave del
+/// manifiesto) que es uno de estos nombres o empieza con él seguido de `-` o
+/// `_`: `sqlx` cubre `sqlx-postgres`; `testcontainers`, `testcontainers-modules`.
+const DRIVER_FAMILIES: &[&str] = &[
     "sqlx",
-    "sqlx-core",
-    "tokio-postgres",
     "postgres",
-    "deadpool-postgres",
-    "bb8-postgres",
+    "tokio-postgres",
+    "deadpool",
+    "bb8",
+    "r2d2",
     "diesel",
-    "diesel-async",
     "sea-orm",
     "sea-query",
+    "refinery",
     "mongodb",
     "redis",
-    "deadpool-redis",
+    "fred",
     "rusqlite",
+    "libsql",
     "mysql",
-    "mysql_async",
+    "tiberius",
     "scylla",
+    "surrealdb",
     "testcontainers",
-    "testcontainers-modules",
 ];
+
+fn is_driver(package: &str) -> bool {
+    DRIVER_FAMILIES.iter().any(|family| {
+        package == *family
+            || package
+                .strip_prefix(family)
+                .is_some_and(|rest| rest.starts_with(['-', '_']))
+    })
+}
 
 /// `postgres` para `contexts/{ctx}/infrastructure-postgres`; `None` para el
 /// resto, incluida la infraestructura en memoria del contexto.
@@ -48,34 +61,76 @@ fn technology(krate: &Crate) -> Option<String> {
         .map(str::to_string)
 }
 
+/// `(sección, paquete)` de cada driver que declara un manifiesto.
+fn drivers_of(manifest: &toml::Table, workspace: &toml::Table) -> Vec<(String, String)> {
+    declared_dependencies(manifest)
+        .into_iter()
+        .map(|(section, _, _)| section)
+        .zip(dependency_names(manifest, workspace))
+        .filter(|(_, package)| is_driver(package))
+        .collect()
+}
+
 /// Violaciones de PER-4, crates de tecnología y crates fuera de ella.
-fn driver_violations(all: &[Crate]) -> (Vec<String>, usize, usize) {
+///
+/// Recorre los crates clasificados y, además, los miembros del workspace que
+/// no tienen capa (`tools/*`, `xtask`): un pool compartido no se esconde ahí.
+fn driver_violations(root: &Path, all: &[Crate]) -> (Vec<String>, usize, usize) {
+    let workspace = workspace_dependencies_at(root);
     let (with_technology, others): (Vec<&Crate>, Vec<&Crate>) =
         all.iter().partition(|c| technology(c).is_some());
-    let mut violations: Vec<String> = others
-        .iter()
-        .flat_map(|c| {
-            c.sectioned_dependencies()
-                .into_iter()
-                .filter(|(_, dep)| DATABASE_DRIVERS.contains(&dep.as_str()))
-                .map(move |(section, dep)| {
-                    format!(
-                        "{}: {} ({:?}) declara el driver `{dep}`",
-                        dependency_key(Path::new(&relative(&c.dir)), &section, &dep),
-                        c.name,
-                        c.layer
-                    )
-                })
-        })
+    let unclassified: Vec<(PathBuf, toml::Table)> = workspace_members_at(root)
+        .into_iter()
+        .filter(|(dir, _)| !all.iter().any(|c| same_dir(&c.dir, dir)))
         .collect();
+
+    let mut violations = Vec::new();
+    for c in &others {
+        for (section, package) in drivers_of(&c.manifest, &workspace) {
+            violations.push(format!(
+                "{}: {} ({:?}) declara el driver `{package}`",
+                dependency_key(Path::new(&relative(&c.dir)), &section, &package),
+                c.name,
+                c.layer
+            ));
+        }
+    }
+    for (dir, manifest) in &unclassified {
+        for (section, package) in drivers_of(manifest, &workspace) {
+            violations.push(format!(
+                "{}: miembro sin capa declara el driver `{package}`",
+                dependency_key(Path::new(&relative(dir)), &section, &package)
+            ));
+        }
+    }
     violations.sort();
-    (violations, with_technology.len(), others.len())
+    // Un contexto legacy aparece una vez por capa virtual con el mismo
+    // manifiesto: una violación por clave.
+    violations.dedup();
+    (
+        violations,
+        with_technology.len(),
+        others.len() + unclassified.len(),
+    )
+}
+
+fn same_dir(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
 }
 
 /// Un ADR de `docs/adr/`: su ruta relativa y su texto.
 struct Adr {
     path: String,
     text: String,
+}
+
+/// Texto sin reemplazar de la plantilla: `<…>`.
+fn is_placeholder(cell: &str) -> bool {
+    let cell = cell.trim();
+    cell.starts_with('<') && cell.ends_with('>')
 }
 
 impl Adr {
@@ -92,32 +147,58 @@ impl Adr {
         })
     }
 
-    fn is_persistence_of(&self, context: &str) -> bool {
-        self.field("Tema")
-            .is_some_and(|t| t.contains("persistencia"))
-            && self
-                .field("Contextos")
-                .is_some_and(|c| c.contains(&format!("`{context}`")))
+    /// Ni `Reemplazado` ni con un `Reemplazado por` (la plantilla obliga a
+    /// reemplazar un ADR en vez de reescribirlo).
+    fn is_current(&self) -> bool {
+        let state = self.field("Estado").unwrap_or_default();
+        let replaced_by = self.field("Reemplazado por").unwrap_or_default();
+        !state.contains("reemplazado")
+            && (replaced_by.is_empty() || replaced_by == "ninguno" || is_placeholder(&replaced_by))
     }
 
-    /// Filas de datos de la tabla de la sección `heading` (sin encabezado ni separador).
-    fn table_rows(&self, heading: &str) -> usize {
+    fn is_persistence_of(&self, context: &str) -> bool {
+        self.field("Tema").as_deref() == Some("persistencia")
+            && self
+                .field("Contextos")
+                .is_some_and(|c| !is_placeholder(&c) && c.contains(&format!("`{context}`")))
+    }
+
+    /// Cuerpo de la sección `## {heading}`.
+    fn section(&self, heading: &str) -> String {
         let mut inside = false;
-        let mut rows = Vec::new();
+        let mut body = Vec::new();
         for line in self.text.lines() {
             if let Some(title) = line.strip_prefix("## ") {
                 inside = title.trim() == heading;
                 continue;
             }
-            let line = line.trim();
-            if inside && line.starts_with('|') {
-                let separator = line.chars().all(|c| matches!(c, '|' | '-' | ':' | ' '));
-                if !separator {
-                    rows.push(line);
-                }
+            if inside {
+                body.push(line);
             }
         }
-        rows.len().saturating_sub(1)
+        body.join("\n")
+    }
+
+    /// Filas de datos de la tabla de una sección, sin encabezado, separador ni
+    /// filas de ejemplo de la plantilla.
+    fn table_rows(&self, heading: &str) -> usize {
+        let rows: Vec<String> = self
+            .section(heading)
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with('|'))
+            .filter(|l| !l.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')))
+            .map(str::to_string)
+            .collect();
+        rows.iter()
+            .skip(1)
+            .filter(|row| !row.trim_matches('|').split('|').any(is_placeholder))
+            .count()
+    }
+
+    /// La sección «Decisión» nombra la tecnología (`postgres` en «PostgreSQL»).
+    fn decides(&self, technology: &str) -> bool {
+        self.section("Decisión").to_lowercase().contains(technology)
     }
 }
 
@@ -143,21 +224,47 @@ fn adrs(root: &Path) -> Vec<Adr> {
     found
 }
 
-/// Violaciones de PER-1 y crates de tecnología revisados.
+/// Violaciones de PER-1 y crates de persistencia revisados: los crates de
+/// tecnología que declaran un driver (uno sin driver, como un gateway en su
+/// propio crate, no persiste).
 fn adr_violations(root: &Path, all: &[Crate]) -> (Vec<String>, usize) {
+    let workspace = workspace_dependencies_at(root);
     let adrs = adrs(root);
     let mut checked = 0;
     let mut violations = Vec::new();
-    for krate in all.iter().filter(|c| technology(c).is_some()) {
+    for krate in all {
+        let Some(technology) = technology(krate) else {
+            continue;
+        };
+        if drivers_of(&krate.manifest, &workspace).is_empty() {
+            continue;
+        }
         checked += 1;
         let context = krate
             .context
             .as_deref()
             .expect("invariante: un crate de tecnología tiene contexto");
         let key = relative(&krate.dir);
-        let Some(adr) = adrs.iter().find(|a| a.is_persistence_of(context)) else {
+        let current: Vec<&Adr> = adrs
+            .iter()
+            .filter(|a| a.is_current() && a.is_persistence_of(context))
+            .collect();
+        if current.is_empty() {
             violations.push(format!(
-                "{key}: ningún ADR de docs/adr/ tiene `Tema` persistencia y nombra `{context}` en `Contextos`"
+                "{key}: ningún ADR vigente de docs/adr/ tiene `Tema` persistencia y nombra \
+                 `{context}` en `Contextos`"
+            ));
+            continue;
+        }
+        let Some(adr) = current.iter().find(|a| a.decides(&technology)) else {
+            violations.push(format!(
+                "{key}: ningún ADR de persistencia vigente de `{context}` nombra `{technology}` \
+                 en «Decisión» ({})",
+                current
+                    .iter()
+                    .map(|a| a.path.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ));
             continue;
         };
@@ -174,7 +281,7 @@ fn adr_violations(root: &Path, all: &[Crate]) -> (Vec<String>, usize) {
     (violations, checked)
 }
 
-fn fixture() -> std::path::PathBuf {
+fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence")
 }
 
@@ -200,9 +307,28 @@ fn per_4_technology_crates_are_infrastructure_of_their_context() {
 }
 
 #[test]
+fn per_4_drivers_are_recognized_by_family() {
+    for driver in [
+        "sqlx",
+        "sqlx-postgres",
+        "tokio-postgres",
+        "deadpool-postgres",
+        "r2d2_postgres",
+        "diesel_migrations",
+        "sea-orm-migration",
+        "testcontainers-modules",
+    ] {
+        assert!(is_driver(driver), "{driver}");
+    }
+    for other in ["serde", "postgresql", "redistribute", "tokio"] {
+        assert!(!is_driver(other), "{other}");
+    }
+}
+
+#[test]
 fn per_4_database_drivers_only_in_technology_infrastructure() {
     let all = crates();
-    let (violations, technology, others) = driver_violations(&all);
+    let (violations, technology, others) = driver_violations(&root(), &all);
 
     assert_no_violations(
         "per_4_database_drivers_only_in_technology_infrastructure",
@@ -216,20 +342,39 @@ fn per_4_database_drivers_only_in_technology_infrastructure() {
     );
 }
 
-/// La infraestructura en memoria (también en `[dev-dependencies]`) y el
-/// composition root no declaran drivers; los crates de tecnología, sí.
+/// La infraestructura en memoria (por paquete real, en `[dev-dependencies]` y
+/// en `[target.…]`), un miembro sin capa y el composition root no declaran
+/// drivers; los crates de tecnología, sí.
 #[test]
 fn per_4_drivers_are_checked_in_the_persistence_fixture() {
-    let (violations, technology, _) = driver_violations(&crates_at(&fixture()));
+    let root = fixture();
+    let (violations, technology, _) = driver_violations(&root, &crates_at(&root));
 
-    assert_eq!(technology, 3, "{violations:#?}");
+    let base = "tools/architecture/tests/fixtures/persistence";
+    assert_eq!(technology, 5, "{violations:#?}");
     assert_eq!(
         violations,
         [
-            "tools/architecture/tests/fixtures/persistence/apps/server/Cargo.toml#dependencies.sqlx: \
-             server (Bootstrap) declara el driver `sqlx`",
-            "tools/architecture/tests/fixtures/persistence/contexts/iam/infrastructure/Cargo.toml#dev-dependencies.sqlx: \
-             iam-infrastructure (Infrastructure) declara el driver `sqlx`",
+            format!(
+                "{base}/apps/server/Cargo.toml#dependencies.sqlx: server (Bootstrap) declara el \
+                 driver `sqlx`"
+            ),
+            format!(
+                "{base}/contexts/iam/infrastructure/Cargo.toml#dependencies.sqlx-postgres: \
+                 iam-infrastructure (Infrastructure) declara el driver `sqlx-postgres`"
+            ),
+            format!(
+                "{base}/contexts/iam/infrastructure/Cargo.toml#dev-dependencies.testcontainers: \
+                 iam-infrastructure (Infrastructure) declara el driver `testcontainers`"
+            ),
+            format!(
+                "{base}/contexts/iam/infrastructure/Cargo.toml#target.'cfg(unix)'.dependencies.redis: \
+                 iam-infrastructure (Infrastructure) declara el driver `redis`"
+            ),
+            format!(
+                "{base}/tools/seed/Cargo.toml#dependencies.sqlx: miembro sin capa declara el \
+                 driver `sqlx`"
+            ),
         ]
     );
 }
@@ -241,48 +386,65 @@ fn per_1_persistence_crates_have_an_adr() {
 
     assert_no_violations(
         "per_1_persistence_crates_have_an_adr",
-        "PER-1: cada contexts/{ctx}/infrastructure-{tecnología} tiene en docs/adr/ un ADR con \
-         `Tema` persistencia y `{ctx}` en `Contextos`, con alternativas y disparadores",
+        "PER-1: cada contexts/{ctx}/infrastructure-{tecnología} con un driver tiene en docs/adr/ \
+         un ADR vigente con `Tema` persistencia, `{ctx}` en `Contextos`, la tecnología en \
+         «Decisión», y filas en las alternativas y en los disparadores",
         &[("crates de infraestructura por tecnología", technology)],
         violations,
     );
 }
 
-/// `billing` tiene un ADR completo; el de `iam` no tiene disparadores; ningún
-/// ADR de persistencia nombra `shop` (el de integración no cuenta).
+/// - `billing`: 0001 está completo y vigente; 0000, reemplazado e
+///   incompleto, no cuenta. `billing-infrastructure-stripe` no tiene driver.
+/// - `iam`: 0002 no tiene disparadores y solo decide PostgreSQL, así que
+///   `infrastructure-mongo` necesita el suyo.
+/// - `shop`: 0003 es de integración y 0005 es la plantilla sin llenar.
 #[test]
 fn per_1_adrs_are_checked_in_the_persistence_fixture() {
     let root = fixture();
-    let (violations, technology) = adr_violations(&root, &crates_at(&root));
+    let (violations, checked) = adr_violations(&root, &crates_at(&root));
 
-    assert_eq!(technology, 3, "{violations:#?}");
+    let base = "tools/architecture/tests/fixtures/persistence/contexts";
+    assert_eq!(checked, 4, "{violations:#?}");
     assert_eq!(
         violations,
         [
-            "tools/architecture/tests/fixtures/persistence/contexts/iam/infrastructure-postgres: \
-             el ADR de persistencia de `iam` (docs/adr/0002-persistencia-iam.md) no tiene filas en \
-             «Disparadores de reevaluación»",
-            "tools/architecture/tests/fixtures/persistence/contexts/shop/infrastructure-mongo: \
-             ningún ADR de docs/adr/ tiene `Tema` persistencia y nombra `shop` en `Contextos`",
+            format!(
+                "{base}/iam/infrastructure-mongo: ningún ADR de persistencia vigente de `iam` \
+                 nombra `mongo` en «Decisión» (docs/adr/0002-persistencia-iam.md)"
+            ),
+            format!(
+                "{base}/iam/infrastructure-postgres: el ADR de persistencia de `iam` \
+                 (docs/adr/0002-persistencia-iam.md) no tiene filas en «Disparadores de \
+                 reevaluación»"
+            ),
+            format!(
+                "{base}/shop/infrastructure-mongo: ningún ADR vigente de docs/adr/ tiene `Tema` \
+                 persistencia y nombra `shop` en `Contextos`"
+            ),
         ]
     );
 }
 
 /// Un puente se llama `{consumidor}-{proveedor}`, con dos contextos distintos
-/// que existen; con nombres con guion, gana el par que existe.
+/// que existen; si el nombre admite dos lecturas, no se adivina.
 #[test]
 fn per_2_a_bridge_names_two_existing_contexts() {
-    let contexts: Vec<String> = ["billing", "iam", "shop-admin"].map(String::from).to_vec();
+    let contexts: Vec<String> = ["a", "a-b", "b-c", "billing", "c", "iam", "shop-admin"]
+        .map(String::from)
+        .to_vec();
+    let pairs = |name: &str| common::bridge_pairs(name, &contexts);
 
+    assert_eq!(pairs("billing-iam"), [("billing".into(), "iam".into())]);
     assert_eq!(
-        common::bridge_pair("billing-iam", &contexts),
-        Some(("billing".into(), "iam".into()))
+        pairs("shop-admin-iam"),
+        [("shop-admin".into(), "iam".into())]
     );
+    assert!(pairs("billing-billing").is_empty());
+    assert!(pairs("billing-orders").is_empty());
+    assert!(pairs("iam").is_empty());
     assert_eq!(
-        common::bridge_pair("shop-admin-iam", &contexts),
-        Some(("shop-admin".into(), "iam".into()))
+        pairs("a-b-c"),
+        [("a".into(), "b-c".into()), ("a-b".into(), "c".into())]
     );
-    assert_eq!(common::bridge_pair("billing-billing", &contexts), None);
-    assert_eq!(common::bridge_pair("billing-orders", &contexts), None);
-    assert_eq!(common::bridge_pair("iam", &contexts), None);
 }

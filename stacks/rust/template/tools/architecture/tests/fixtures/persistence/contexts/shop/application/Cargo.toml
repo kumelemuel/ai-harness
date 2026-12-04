@@ -1,0 +1,7 @@
+[package]
+name = "shop-application"
+
+# HEX-1: nadie depende de un puente, salvo el composition root.
+[dependencies]
+kernel.workspace = true
+bridges-billing-iam.workspace = true

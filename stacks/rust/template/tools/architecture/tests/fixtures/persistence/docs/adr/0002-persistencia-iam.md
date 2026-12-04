@@ -6,6 +6,10 @@
 | Tema | persistencia |
 | Contextos | `iam` |
 
+## Decisión
+
+`iam` persiste en PostgreSQL.
+
 ## Alternativas consideradas
 
 | Alternativa | A favor | En contra | Por qué no |

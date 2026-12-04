@@ -6,6 +6,10 @@
 | Tema | persistencia |
 | Contextos | `billing` |
 
+## Decisión
+
+`billing` persiste en PostgreSQL.
+
 ## Alternativas consideradas
 
 | Alternativa | A favor | En contra | Por qué no |

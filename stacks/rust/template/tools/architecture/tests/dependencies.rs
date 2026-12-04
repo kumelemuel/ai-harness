@@ -92,21 +92,38 @@ fn hex_1_dependencies_point_inward() {
     );
 }
 
-/// PER-2: un puente (`bridges/{consumidor}-{proveedor}`) ve el application de
-/// sus dos contextos y el kernel; el dominio del proveedor, no. El composition
-/// root sí lo ve.
+/// PER-2: un puente (`bridges/{consumidor}-{proveedor}`) ve el kernel y el
+/// application de sus dos contextos. El dominio del proveedor, el application
+/// de un tercer contexto y una infraestructura, no; y nadie depende de un
+/// puente, salvo el composition root.
 #[test]
 fn per_2_bridges_see_only_their_two_applications() {
     let fixture =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence");
 
-    let (violations, _) = dependency_violations(&common::crates_at(&fixture));
+    let (mut violations, _) = dependency_violations(&common::crates_at(&fixture));
+    violations.sort();
 
+    let base = "tools/architecture/tests/fixtures/persistence";
     assert_eq!(
         violations,
         [
-            "tools/architecture/tests/fixtures/persistence/bridges/billing-iam/Cargo.toml#dependencies.iam-domain: \
-          bridges-billing-iam (Bridge) → iam-domain (Domain)"
+            format!(
+                "{base}/bridges/billing-iam/Cargo.toml#dependencies.iam-domain: \
+                 bridges-billing-iam (Bridge) → iam-domain (Domain)"
+            ),
+            format!(
+                "{base}/bridges/billing-iam/Cargo.toml#dependencies.iam-infrastructure-postgres: \
+                 bridges-billing-iam (Bridge) → iam-infrastructure-postgres (Infrastructure)"
+            ),
+            format!(
+                "{base}/bridges/billing-iam/Cargo.toml#dependencies.shop-application: \
+                 bridges-billing-iam (Bridge) → shop-application (Application)"
+            ),
+            format!(
+                "{base}/contexts/shop/application/Cargo.toml#dependencies.bridges-billing-iam: \
+                 shop-application (Application) → bridges-billing-iam (Bridge)"
+            ),
         ]
     );
 }
@@ -454,7 +471,7 @@ fn hex_2_server_frameworks_only_at_the_edge() {
         "hex_2_server_frameworks_only_at_the_edge",
         "HEX-2: los frameworks de servidor solo viven en api, edge y bootstrap",
         &[(
-            "crates fuera de api, edge y bootstrap (kernel, domain, application, infrastructure)",
+            "crates fuera de api, edge y bootstrap (kernel, domain, application, infrastructure, bridge)",
             inner.len(),
         )],
         violations,
