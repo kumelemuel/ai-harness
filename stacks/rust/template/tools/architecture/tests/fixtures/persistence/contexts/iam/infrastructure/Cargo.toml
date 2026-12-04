@@ -1,0 +1,10 @@
+[package]
+name = "iam-infrastructure"
+
+[dependencies]
+kernel.workspace = true
+iam-application.workspace = true
+
+# PER-4: un driver en la infraestructura en memoria.
+[dev-dependencies]
+sqlx.workspace = true

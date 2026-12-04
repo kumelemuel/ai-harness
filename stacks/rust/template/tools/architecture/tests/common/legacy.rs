@@ -75,6 +75,7 @@ pub fn layers(whole: &Crate) -> Vec<Crate> {
             dir: whole.dir.clone(),
             src: whole.src.join(module),
             tests: None,
+            bridge: None,
             legacy: Some(Module {
                 file: whole.src.join(format!("{module}.rs")),
                 skip: MODULES

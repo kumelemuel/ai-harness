@@ -1339,10 +1339,10 @@ fn hex_5_adapters_are_named_by_technology_and_concept() {
                 }
                 Some(_) => {}
             }
-            if krate.layer != Layer::Infrastructure {
+            if !matches!(krate.layer, Layer::Infrastructure | Layer::Bridge) {
                 violations.push(format!(
                     "{at}: `{name}` es un adaptador de producción en `{}` ({:?}); los \
-                     adaptadores viven en el anillo de infraestructura",
+                     adaptadores viven en el anillo de infraestructura o en un puente (PER-2)",
                     krate.name, krate.layer
                 ));
             }

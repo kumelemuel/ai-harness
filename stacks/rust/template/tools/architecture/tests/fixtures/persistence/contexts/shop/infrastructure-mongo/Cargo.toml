@@ -1,0 +1,7 @@
+[package]
+name = "shop-infrastructure-mongo"
+
+# PER-1: ningún ADR nombra `shop`.
+[dependencies]
+kernel.workspace = true
+mongodb.workspace = true

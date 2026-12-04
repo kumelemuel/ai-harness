@@ -19,7 +19,10 @@ modificar algo** (las que no estén cargadas): esta skill no repite sus reglas.
 
 - **RS-1: un crate por capa**, en `contexts/{ctx}/{domain,application,infrastructure,api}`.
   Cada dependencia hereda del workspace (`dep.workspace = true`; la versión, en la raíz).
-  El crate se nombra `{ctx}-{capa}`. `{ctx}-api` solo ve su `{ctx}-application`,
+  El crate se nombra `{ctx}-{capa}`. Un driver de base va en su propio crate,
+  `contexts/{ctx}/infrastructure-{tecnología}` (PER-4), con un ADR de persistencia
+  en `docs/adr/` (PER-1); una consulta a otro contexto, en un puente
+  `bridges/{consumidor}-{proveedor}` (PER-2). `{ctx}-api` solo ve su `{ctx}-application`,
   `edge-http` y el kernel. `edge/http` (Problem Details, `AuthenticatedAccount`,
   `unexpected`) es lo único compartido del borde. `apps/server` (o `app/`) es el
   composition root y compone las rutas. No hay dependencias entre contextos.

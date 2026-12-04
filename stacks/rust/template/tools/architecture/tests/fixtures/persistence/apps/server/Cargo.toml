@@ -1,0 +1,8 @@
+[package]
+name = "server"
+
+# PER-4: el composition root no nombra drivers; el puente sí lo ve (HEX-1).
+[dependencies]
+iam-infrastructure-postgres = { path = "../../contexts/iam/infrastructure-postgres" }
+bridges-billing-iam = { path = "../../bridges/billing-iam" }
+sqlx.workspace = true

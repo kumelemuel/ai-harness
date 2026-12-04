@@ -1,0 +1,11 @@
+[package]
+name = "iam-infrastructure-postgres"
+
+# PER-4: aquí sí. PER-1: su ADR (0002) no tiene disparadores.
+[dependencies]
+kernel.workspace = true
+iam-application.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+testcontainers.workspace = true

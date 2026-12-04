@@ -1,0 +1,9 @@
+[package]
+name = "bridges-billing-iam"
+
+# PER-2: ve los dos application; el dominio del proveedor, no.
+[dependencies]
+kernel.workspace = true
+billing-application.workspace = true
+iam-application.workspace = true
+iam-domain.workspace = true

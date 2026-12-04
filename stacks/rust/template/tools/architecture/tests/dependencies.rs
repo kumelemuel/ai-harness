@@ -33,15 +33,18 @@ fn may_depend_on(from: &Crate, to: &Crate) -> bool {
         // Un api de contexto solo ve su application; uno central (`apps/api`) ve todos.
         (Api, Application) => from.context.is_none() || same_context,
         (Api, Edge) => true,
+        // PER-2: un puente ve el application de sus dos contextos, nada más.
+        (Bridge, Application) => from.bridge.as_ref().is_some_and(|(consumer, provider)| {
+            to.context.as_deref() == Some(consumer) || to.context.as_deref() == Some(provider)
+        }),
         (Edge, _) => false,
         (Bootstrap, _) => true,
         _ => false,
     }
 }
 
-#[test]
-fn hex_1_dependencies_point_inward() {
-    let crates = crates();
+/// Violaciones de HEX-1 (y de PER-2 en los puentes) y aristas revisadas.
+fn dependency_violations(crates: &[Crate]) -> (Vec<String>, usize) {
     let by_name: HashMap<&str, &Crate> = crates.iter().map(|c| (c.name.as_str(), c)).collect();
     let edges = crates
         .iter()
@@ -69,6 +72,13 @@ fn hex_1_dependencies_point_inward() {
                 })
         })
         .collect();
+    (violations, edges)
+}
+
+#[test]
+fn hex_1_dependencies_point_inward() {
+    let crates = crates();
+    let (violations, edges) = dependency_violations(&crates);
 
     assert_no_violations(
         "hex_1_dependencies_point_inward",
@@ -79,6 +89,25 @@ fn hex_1_dependencies_point_inward() {
             ("dependencias entre crates del workspace", edges),
         ],
         violations,
+    );
+}
+
+/// PER-2: un puente (`bridges/{consumidor}-{proveedor}`) ve el application de
+/// sus dos contextos y el kernel; el dominio del proveedor, no. El composition
+/// root sí lo ve.
+#[test]
+fn per_2_bridges_see_only_their_two_applications() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence");
+
+    let (violations, _) = dependency_violations(&common::crates_at(&fixture));
+
+    assert_eq!(
+        violations,
+        [
+            "tools/architecture/tests/fixtures/persistence/bridges/billing-iam/Cargo.toml#dependencies.iam-domain: \
+          bridges-billing-iam (Bridge) → iam-domain (Domain)"
+        ]
     );
 }
 

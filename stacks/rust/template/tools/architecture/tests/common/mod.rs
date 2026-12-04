@@ -38,6 +38,9 @@ pub enum Layer {
     /// Borde compartido por los adaptadores driving: `edge/*`.
     Edge,
     Bootstrap,
+    /// Capa anticorrupción entre dos contextos (PER-2):
+    /// `bridges/{consumidor}-{proveedor}`. Ve el application de los dos.
+    Bridge,
 }
 
 #[derive(Debug)]
@@ -57,6 +60,8 @@ pub struct Crate {
     #[cfg(feature = "legacy")]
     pub legacy: Option<legacy::Module>,
     pub manifest: toml::Table,
+    /// `Bridge`: `(consumidor, proveedor)`, del nombre de su directorio.
+    pub bridge: Option<(String, String)>,
     /// `[workspace.dependencies]` de la raíz, para resolver `dep.workspace = true`.
     pub workspace: toml::Table,
 }
@@ -229,6 +234,7 @@ fn load(dir: PathBuf, layer: Layer, context: Option<String>, workspace: &toml::T
         legacy: None,
         dir,
         manifest,
+        bridge: None,
         workspace: workspace.clone(),
     }
 }
@@ -240,6 +246,9 @@ fn load(dir: PathBuf, layer: Layer, context: Option<String>, workspace: &toml::T
 /// - `infrastructure/*` → Infrastructure compartida, sin contexto: adaptadores de
 ///   las capacidades del kernel (HEX-8). Por HEX-1 solo ve el kernel.
 /// - `contexts/{ctx}/{domain|application|infrastructure|api}/` → capa del contexto
+/// - `contexts/{ctx}/infrastructure-{tecnología}/` → Infrastructure del contexto,
+///   con los drivers de esa tecnología (PER-4)
+/// - `bridges/{consumidor}-{proveedor}/` → Bridge: capa anticorrupción (PER-2)
 /// - `apps/api/` → Api central · otros `apps/*` y `app/` → Bootstrap
 ///
 /// Legacy (feature `legacy`, ver [`legacy`]): sin `kernel/`, el kernel es
@@ -247,6 +256,15 @@ fn load(dir: PathBuf, layer: Layer, context: Option<String>, workspace: &toml::T
 /// se clasifica por sus módulos de capa. `tools/` no se clasifica.
 pub fn crates() -> Vec<Crate> {
     crates_at(&root())
+}
+
+/// `billing-iam` → `("billing", "iam")` si los dos son contextos distintos.
+pub fn bridge_pair(name: &str, contexts: &[String]) -> Option<(String, String)> {
+    contexts.iter().find_map(|consumer| {
+        let provider = name.strip_prefix(consumer.as_str())?.strip_prefix('-')?;
+        (provider != consumer && contexts.iter().any(|c| c == provider))
+            .then(|| (consumer.clone(), provider.to_string()))
+    })
 }
 
 /// [`crates`] sobre un workspace cualquiera (los tests lo usan con fixtures).
@@ -310,11 +328,36 @@ pub fn crates_at(root: &Path) -> Vec<Crate> {
                 Some("domain") => Layer::Domain,
                 Some("application") => Layer::Application,
                 Some("infrastructure") => Layer::Infrastructure,
+                Some(name) if name.starts_with("infrastructure-") => Layer::Infrastructure,
                 Some("api") => Layer::Api,
                 other => panic!("capa desconocida en contexts/{context}: {other:?}"),
             };
             crates.push(load(layer_dir, layer, Some(context.clone())));
         }
+    }
+
+    let contexts: Vec<String> = subdirs(&root.join("contexts"))
+        .iter()
+        .filter_map(|d| d.file_name().map(|n| n.to_string_lossy().to_string()))
+        .collect();
+    for bridge_dir in subdirs(&root.join("bridges")) {
+        if !bridge_dir.join("Cargo.toml").exists() {
+            continue;
+        }
+        let name = bridge_dir
+            .file_name()
+            .expect("invariante: directorio con nombre")
+            .to_string_lossy()
+            .to_string();
+        let pair = bridge_pair(&name, &contexts).unwrap_or_else(|| {
+            panic!(
+                "bridges/{name} no nombra dos contextos de contexts/: un puente se llama \
+                 {{consumidor}}-{{proveedor}} (README del stack, «Disposición (RS-1)»)"
+            )
+        });
+        let mut krate = load(bridge_dir, Layer::Bridge, None);
+        krate.bridge = Some(pair);
+        crates.push(krate);
     }
 
     for app_dir in subdirs(&root.join("apps")) {

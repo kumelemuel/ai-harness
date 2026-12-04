@@ -1,0 +1,8 @@
+[package]
+name = "billing-infrastructure-postgres"
+
+# PER-1: su ADR (0001) está completo.
+[dependencies]
+kernel.workspace = true
+billing-application.workspace = true
+sqlx.workspace = true
