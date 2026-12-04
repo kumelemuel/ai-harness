@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.2 — 2026-12-04
+
+Plugins: `craft-backend` 1.0.1 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
+cambios).
+
+### Agregado
+- **Plantilla de ADR** (`templates/backend/adr.md`): contexto con hechos y
+  supuestos separados, objetivos que no vienen del dominio, decisión,
+  alternativas, tensiones, consecuencias y disparadores de reevaluación con
+  señal, lugar, umbral y qué se revisa. La cabecera (`Tema`, `Contextos`) es
+  legible por herramientas. Todavía no la enlaza ninguna skill: la usará
+  `persistence-decision`.
+
 ## 1.0.1 — 2026-12-03
 
 Plugins: `craft-backend` 1.0.1, `craft-web` 1.0.0-rc.1 (sin cambios).

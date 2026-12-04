@@ -11,6 +11,7 @@ subagentes y hooks que el agente carga solo cuando los necesita.
 core/principles/        Fuente de verdad, un archivo por tema (HEX, ERR, TDD, VER, WEB)
 core/verification.md    Inventario: cómo se verifica cada principio y decisión de stack
 stacks/                 Traducción por stack; rust/template y astro/template son ejecutables
+templates/backend/      Documento de adopción y plantilla de ADR
 templates/web/          Proceso comercial: descubrimiento, spec, cotización, entrega
 plugins/craft-backend/  Plugin de Claude Code: hexagonal, errores, TDD, Rust
 plugins/craft-web/      Plugin de Claude Code: principios WEB, Astro, proceso comercial
