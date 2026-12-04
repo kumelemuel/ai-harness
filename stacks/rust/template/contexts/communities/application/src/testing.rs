@@ -51,7 +51,7 @@ pub enum CommunityOperation {
 ///
 /// `failing()` hace fallar todas las operaciones. Para que un handler llegue a
 /// una llamada posterior a la primera y falle esa, `failing_on(op)`: las demás
-/// siguen el contrato (buscan lo guardado, `save` guarda).
+/// siguen el contrato (buscan lo guardado, `insert` da de alta).
 pub struct FakeCommunityAdapter {
     communities: Mutex<Vec<Community>>,
     /// `failing()`: todas, también las que se agreguen al puerto.
@@ -125,31 +125,34 @@ impl CommunityRepository for FakeCommunityAdapter {
         &'a self,
         community: &'a Community,
     ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>> {
-        let result = self.outage(CommunityOperation::Insert).map(|()| {
+        let result = self.outage(CommunityOperation::Insert).and_then(|()| {
             // Comparar y guardar bajo el mismo bloqueo: atómico (PER-3).
             let mut communities = self
                 .communities
                 .lock()
                 .expect("invariante: fake sin envenenar");
+            if communities.iter().any(|c| c.id() == community.id()) {
+                return Err(Fault::new("fake repository: id repetido"));
+            }
             if communities.iter().any(|c| c.slug() == community.slug()) {
-                return CommunityInsertion::SlugTaken;
+                return Ok(CommunityInsertion::SlugTaken);
             }
             communities.push(community.clone());
-            CommunityInsertion::Inserted
+            Ok(CommunityInsertion::Inserted)
         });
         Box::pin(ready(result))
     }
 
+    /// Actualiza la comunidad con el mismo id; con uno desconocido no crea
+    /// nada (contrato).
     fn save<'a>(&'a self, community: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
         let result = self.outage(CommunityOperation::Save).map(|()| {
             let mut communities = self
                 .communities
                 .lock()
                 .expect("invariante: fake sin envenenar");
-            // Mismo id: reemplaza, como cualquier repositorio (contrato).
-            match communities.iter_mut().find(|c| c.id() == community.id()) {
-                Some(existing) => *existing = community.clone(),
-                None => communities.push(community.clone()),
+            if let Some(existing) = communities.iter_mut().find(|c| c.id() == community.id()) {
+                *existing = community.clone();
             }
         });
         Box::pin(ready(result))

@@ -397,14 +397,17 @@ mod tests {
     fn a_slug_taken_between_the_read_and_the_insert_is_a_conflict() {
         let repository = Arc::new(FakeCommunityAdapter::empty().stale_reads());
         let events = Arc::new(SpyCommunityEventAdapter::default());
-        let handler = publishing(
-            &repository,
-            &Arc::new(FakeModerationAdapter::approving()),
-            &events,
-        );
-        block_on(handler.execute(command("rust-chile", "Rust Chile"))).unwrap();
+        let with_id = |id: &'static str| {
+            CreateCommunityHandler::new(
+                repository.clone(),
+                Arc::new(FakeModerationAdapter::approving()),
+                Arc::new(FixedIdGeneratorAdapter(id)),
+                events.clone(),
+            )
+        };
+        block_on(with_id("c-1").execute(command("rust-chile", "Rust Chile"))).unwrap();
 
-        let result = block_on(handler.execute(command("rust-chile", "Otra")));
+        let result = block_on(with_id("c-2").execute(command("rust-chile", "Otra")));
 
         assert!(
             matches!(

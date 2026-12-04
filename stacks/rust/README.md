@@ -340,11 +340,17 @@ communities_application::community_repository_contract! {
 **Unicidad (PER-3).** Un puerto con una clave única separa el alta de la
 actualización. El alta (`insert`) responde un DTO por concepto
 (`CommunityInsertion::{Inserted, SlugTaken}`, en `ports/outbound/dtos/`): que el slug ya
-exista es éxito del puerto, porque el almacén respondió (ERR-3). La batería tiene un caso por
-respuesta y uno de altas concurrentes, que la macro corre en hilos reales
-(`std::thread::scope`), cada uno con su `run`. El adaptador en memoria compara y guarda bajo
-el mismo bloqueo; uno con base de datos traduce la violación del índice único a `SlugTaken`,
-nunca a `Fault`. El handler puede leer antes (`find_by_slug`) para fallar rápido, pero el
+exista es éxito del puerto, porque el almacén respondió (ERR-3). Un id repetido no lo es: es
+el generador roto, como una clave primaria violada, y responde `Fault`. `save` solo actualiza:
+con un id desconocido no crea nada, y no cambia el slug. La batería tiene un caso por
+respuesta, los de `save`, y uno de altas concurrentes: 20 rondas de 8 hilos reales
+(`std::thread::scope`) que una barrera suelta a la vez, cada uno con su `run`, y el slug
+queda del ganador. El adaptador en memoria compara y guarda bajo el mismo bloqueo; uno con
+base de datos traduce la violación del índice único a `SlugTaken`, nunca a `Fault`.
+`new_adapter` se evalúa siempre dentro de `run`, así que un adaptador con IO real crea su
+pool en su runtime. Con una base compartida, cada test necesita su propio esquema o base: los
+casos corren en paralelo y repiten slugs. `blocking_adapter.rs` crea un runtime por llamada
+porque su estado no depende del runtime; uno con pool usa el compartido. El handler puede leer antes (`find_by_slug`) para fallar rápido, pero el
 conflicto que vale es el de `insert`: el doble `FakeCommunityAdapter::stale_reads()` simula
 la carrera entre la lectura y el alta.
 
