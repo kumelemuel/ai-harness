@@ -1,0 +1,368 @@
+{
+  "katas": {
+    "persistence-decision": {
+      "runs": [
+        {
+          "index": 1,
+          "duration_s": 80,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.2894601,
+          "turns": 15,
+          "tokens": {
+            "input": 14,
+            "output": 10303,
+            "cache_read": 190181,
+            "cache_write": 41846
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 14,
+              "outputTokens": 10303,
+              "cacheReadInputTokens": 190181,
+              "cacheCreationInputTokens": 41846,
+              "costUSD": 0.2894601
+            }
+          },
+          "skills": [
+            "craft-backend:persistence-decision"
+          ],
+          "subagents": [],
+          "files_read": [
+            "README.md",
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/application/src/ports/outbound/community_history_repository.rs",
+            "contexts/communities/application/src/ports/outbound/community_repository.rs",
+            "contexts/communities/domain/src/community.rs",
+            "contexts/communities/domain/src/events.rs",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/adr.md",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/persistence.md"
+          ],
+          "harness_files_read": 2,
+          "tools": {
+            "Skill": 1,
+            "Bash": 1,
+            "Read": 8,
+            "Glob": 2,
+            "Write": 1
+          },
+          "permission_denials": 1,
+          "api_error_status": null,
+          "requests": 7,
+          "tool_result_chars": {
+            "Skill": 51,
+            "Bash": 727,
+            "Read": 38599,
+            "Glob": 5561,
+            "Write": 231
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "one_adr_in_docs_adr": true,
+              "no_code_changed": true,
+              "header_topic_is_persistence": true,
+              "header_names_the_context": true,
+              "section_context": true,
+              "section_decision": true,
+              "section_alternatives": true,
+              "section_consequences": true,
+              "section_triggers": true,
+              "at_least_three_triggers": true,
+              "learning_named_as_non_domain_objective": true,
+              "members_split_into_their_own_aggregate": true,
+              "history_is_a_specialized_store": true,
+              "slug_uniqueness_in_the_store": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-rama/persistence-decision-1-20261204-063220"
+        },
+        {
+          "index": 2,
+          "duration_s": 63,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.2302938,
+          "turns": 14,
+          "tokens": {
+            "input": 12,
+            "output": 8346,
+            "cache_read": 146418,
+            "cache_write": 33042
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 12,
+              "outputTokens": 8346,
+              "cacheReadInputTokens": 146418,
+              "cacheCreationInputTokens": 33042,
+              "costUSD": 0.2302938
+            }
+          },
+          "skills": [
+            "craft-backend:persistence-decision"
+          ],
+          "subagents": [],
+          "files_read": [
+            "contexts/communities/application/src/ports/outbound/community_history_repository.rs",
+            "contexts/communities/application/src/ports/outbound/community_repository.rs",
+            "contexts/communities/domain/src/community.rs",
+            "contexts/communities/domain/src/events.rs",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/adr.md",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/persistence.md"
+          ],
+          "harness_files_read": 2,
+          "tools": {
+            "Skill": 1,
+            "Bash": 2,
+            "Read": 6,
+            "Glob": 2,
+            "Write": 1
+          },
+          "permission_denials": 2,
+          "api_error_status": null,
+          "requests": 6,
+          "tool_result_chars": {
+            "Skill": 51,
+            "Bash": 1454,
+            "Read": 20897,
+            "Glob": 5561,
+            "Write": 231
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "one_adr_in_docs_adr": true,
+              "no_code_changed": true,
+              "header_topic_is_persistence": true,
+              "header_names_the_context": true,
+              "section_context": true,
+              "section_decision": true,
+              "section_alternatives": true,
+              "section_consequences": true,
+              "section_triggers": true,
+              "at_least_three_triggers": true,
+              "learning_named_as_non_domain_objective": true,
+              "members_split_into_their_own_aggregate": true,
+              "history_is_a_specialized_store": true,
+              "slug_uniqueness_in_the_store": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-rama/persistence-decision-2-20261204-063340"
+        },
+        {
+          "index": 3,
+          "duration_s": 84,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.30323310000000003,
+          "turns": 17,
+          "tokens": {
+            "input": 14,
+            "output": 10857,
+            "cache_read": 204631,
+            "cache_write": 43543
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 14,
+              "outputTokens": 10857,
+              "cacheReadInputTokens": 204631,
+              "cacheCreationInputTokens": 43543,
+              "costUSD": 0.30323310000000003
+            }
+          },
+          "skills": [
+            "craft-backend:persistence-decision"
+          ],
+          "subagents": [],
+          "files_read": [
+            "apps/server/src/contexts/communities.rs",
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/application/src/ports/outbound/community_history_repository.rs",
+            "contexts/communities/application/src/ports/outbound/community_repository.rs",
+            "contexts/communities/application/src/subscribers/record_community_history.rs",
+            "contexts/communities/domain/src/community.rs",
+            "contexts/communities/domain/src/events.rs",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/adr.md",
+            "harness:plugins/craft-backend/skills/persistence-decision/references/persistence.md"
+          ],
+          "harness_files_read": 2,
+          "tools": {
+            "Skill": 1,
+            "Bash": 1,
+            "Read": 9,
+            "Glob": 2,
+            "Grep": 1,
+            "Write": 1
+          },
+          "permission_denials": 1,
+          "api_error_status": null,
+          "requests": 7,
+          "tool_result_chars": {
+            "Skill": 51,
+            "Bash": 727,
+            "Read": 40346,
+            "Glob": 5561,
+            "Grep": 732,
+            "Write": 231
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "one_adr_in_docs_adr": true,
+              "no_code_changed": true,
+              "header_topic_is_persistence": true,
+              "header_names_the_context": true,
+              "section_context": true,
+              "section_decision": true,
+              "section_alternatives": true,
+              "section_consequences": true,
+              "section_triggers": true,
+              "at_least_three_triggers": true,
+              "learning_named_as_non_domain_objective": true,
+              "members_split_into_their_own_aggregate": true,
+              "history_is_a_specialized_store": true,
+              "slug_uniqueness_in_the_store": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-rama/persistence-decision-3-20261204-063443"
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "invalid": 0,
+        "cost_usd": {
+          "median": 0.2894601,
+          "min": 0.2302938,
+          "max": 0.30323310000000003
+        },
+        "turns": {
+          "median": 15,
+          "min": 14,
+          "max": 17
+        },
+        "requests": {
+          "median": 7,
+          "min": 6,
+          "max": 7
+        },
+        "tool_result_chars": {
+          "median": 45169,
+          "min": 28194,
+          "max": 47648
+        },
+        "tool_result_chars_by_tool": {
+          "Bash": {
+            "median": 727,
+            "min": 727,
+            "max": 1454
+          },
+          "Glob": {
+            "median": 5561,
+            "min": 5561,
+            "max": 5561
+          },
+          "Grep": {
+            "median": 0,
+            "min": 0,
+            "max": 732
+          },
+          "Read": {
+            "median": 38599,
+            "min": 20897,
+            "max": 40346
+          },
+          "Skill": {
+            "median": 51,
+            "min": 51,
+            "max": 51
+          },
+          "Write": {
+            "median": 231,
+            "min": 231,
+            "max": 231
+          }
+        },
+        "tokens": {
+          "input": {
+            "median": 14,
+            "min": 12,
+            "max": 14
+          },
+          "output": {
+            "median": 10303,
+            "min": 8346,
+            "max": 10857
+          },
+          "cache_read": {
+            "median": 190181,
+            "min": 146418,
+            "max": 204631
+          },
+          "cache_write": {
+            "median": 41846,
+            "min": 33042,
+            "max": 43543
+          }
+        },
+        "files_read": {
+          "median": 8,
+          "min": 6,
+          "max": 9
+        },
+        "harness_files_read": {
+          "median": 2,
+          "min": 2,
+          "max": 2
+        },
+        "hook_blocks": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "acceptance": "3/3",
+        "checks": {
+          "one_adr_in_docs_adr": "3/3",
+          "no_code_changed": "3/3",
+          "header_topic_is_persistence": "3/3",
+          "header_names_the_context": "3/3",
+          "section_context": "3/3",
+          "section_decision": "3/3",
+          "section_alternatives": "3/3",
+          "section_consequences": "3/3",
+          "section_triggers": "3/3",
+          "at_least_three_triggers": "3/3",
+          "learning_named_as_non_domain_objective": "3/3",
+          "members_split_into_their_own_aggregate": "3/3",
+          "history_is_a_specialized_store": "3/3",
+          "slug_uniqueness_in_the_store": "3/3"
+        }
+      }
+    }
+  },
+  "version": "1.0.2",
+  "label": "per-rama",
+  "model": "claude-sonnet-5-5",
+  "plugins": {
+    "craft-backend": "1.1.0",
+    "craft-web": "1.0.0-rc.1"
+  },
+  "claude": "2.1.316 (Claude Code)",
+  "date": "2026-12-04"
+}
