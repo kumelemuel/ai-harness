@@ -13,7 +13,9 @@ Léelas cuando una regla de abajo no alcance para decidir, o cuando vayas a
 desviarte de una: **no te desvíes sin citar el ID del principio y explicar por qué**.
 
 Skills relacionadas: `error-handling` (todo lo que sea `Result`, tipos de error,
-adaptadores que fallan, traducción a HTTP) y `tdd` (cómo y en qué orden testear).
+adaptadores que fallan, traducción a HTTP), `tdd` (cómo y en qué orden testear) y
+`persistence-decision` (qué base usa un contexto, antes de su primer adaptador
+de persistencia real).
 
 ## Disposición
 
