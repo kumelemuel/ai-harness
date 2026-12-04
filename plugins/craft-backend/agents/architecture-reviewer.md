@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Revisa cambios de un backend hexagonal contra los principios HEX, ERR, TDD y VER, con foco en lo que los tests de arquitectura no pueden verificar (lógica de negocio en handlers, semántica de errores y de adaptadores). Usar después de cambios no triviales en domain o application, o cuando se pida una revisión de arquitectura.
+description: Revisa cambios de un backend hexagonal contra los principios HEX, ERR, TDD, VER y PER, con foco en lo que los tests de arquitectura no pueden verificar (lógica de negocio en handlers, semántica de errores y de adaptadores). Usar después de cambios no triviales en domain o application, o cuando se pida una revisión de arquitectura.
 tools: Read, Grep, Glob, Bash
 model: claude-opus-5-5
 skills:
@@ -112,6 +112,21 @@ arquitectura:
    `"pendiente:"` que llega al final del rango, o que no está sobre una llamada
    a un puerto que acaba de volverse falible ni en el brazo del `fold` de una
    variante nueva, es RS-2.
+
+7. **PER-1 / PER-2 / PER-3: persistencia**, solo si el diff toca un ADR de
+   persistencia, una migración, un puerto `Repository` o `Client`, o un
+   adaptador de persistencia. Carga entonces la skill `persistence-decision`
+   (su `references/persistence.md` es la fuente).
+   - **PER-1:** un ADR sin alternativas, sin disparadores observables, con un
+     objetivo ajeno al dominio presentado como necesidad, o un agregado con
+     otra base sin responder antes si es un modelo de lectura u otro contexto.
+   - **PER-2:** una clave foránea, un join, una vista o una transacción hacia
+     otro contexto; un adaptador que lee la tabla de otro contexto en vez de
+     pasar por un puerto `Client` y su capa anticorrupción.
+   - **PER-3:** una unicidad que solo protege una lectura previa en el
+     handler, una violación de unicidad que el adaptador devuelve como
+     `Fault`, o un adaptador en memoria que compara y escribe en dos
+     bloqueos distintos.
 
 Después revisa dependencias, vocabulario y nombres (HEX-1, HEX-2, HEX-3, HEX-4,
 HEX-5, HEX-6 y HEX-8). Si el
