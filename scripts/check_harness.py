@@ -9,7 +9,7 @@ Sale con 0 si no hay problemas; si no, con 1 y una línea por problema:
   ruta:línea: CÓDIGO: mensaje
 
 Comprobaciones:
-  ID-UNDEFINED   un ID citado (HEX-n, ERR-n, TDD-n, VER-n, WEB-n, RS-n, AS-n)
+  ID-UNDEFINED   un ID citado (HEX-n, ERR-n, TDD-n, VER-n, WEB-n, PER-n, RS-n, AS-n)
                  no está definido en su archivo fuente
   ID-DUPLICATE   un ID se define más de una vez en su archivo fuente
   SYMLINK        un symlink no resuelve
@@ -73,6 +73,7 @@ ID_SOURCES: dict[str, str] = {
     "TDD": "core/principles/tdd.md",
     "VER": "core/principles/verification.md",
     "WEB": "core/principles/web.md",
+    "PER": "core/principles/persistence.md",
     "RS": "stacks/rust/README.md",
     "AS": "stacks/astro/README.md",
 }

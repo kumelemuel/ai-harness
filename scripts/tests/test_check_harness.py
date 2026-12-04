@@ -46,8 +46,9 @@ class Ids(unittest.TestCase):
         messages = " ".join(p.message for p in found)
         self.assertIn("HEX-9", messages)
         self.assertIn("ERR-1", messages)  # su archivo fuente ni siquiera existe
+        self.assertIn("PER-1", messages)  # el prefijo de persistencia también se reconoce
         self.assertNotIn("HEX-1 ", messages)
-        self.assertEqual(2, len(found))
+        self.assertEqual(3, len(found))
 
     def test_defined_id_must_not_repeat(self) -> None:
         found = problems("duplicate_id")
