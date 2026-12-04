@@ -114,9 +114,10 @@ arquitectura:
    variante nueva, es RS-2.
 
 7. **PER-1 / PER-2 / PER-3: persistencia**, solo si el diff toca un ADR de
-   persistencia, una migración, un puerto `Repository` o `Client`, o un
-   adaptador de persistencia. Carga entonces la skill `persistence-decision`
-   (su `references/persistence.md` es la fuente).
+   persistencia, una migración, un puerto `Repository` o `Client`, un
+   adaptador de persistencia, o un handler que llama a `find_*` y después a
+   `save` o `insert` del mismo repositorio. Los criterios están aquí; el
+   fundamento, en `core/principles/persistence.md` del harness.
    - **PER-1:** un ADR sin alternativas, sin disparadores observables, con un
      objetivo ajeno al dominio presentado como necesidad, o un agregado con
      otra base sin responder antes si es un modelo de lectura u otro contexto.
@@ -124,9 +125,10 @@ arquitectura:
      otro contexto; un adaptador que lee la tabla de otro contexto en vez de
      pasar por un puerto `Client` y su capa anticorrupción.
    - **PER-3:** una unicidad que solo protege una lectura previa en el
-     handler, una violación de unicidad que el adaptador devuelve como
-     `Fault`, o un adaptador en memoria que compara y escribe en dos
-     bloqueos distintos.
+     handler; una violación de unicidad que el adaptador devuelve como
+     `Fault` o como error declarado en vez de como respuesta de `insert`; un
+     `save` que hace de alta y de actualización a la vez; o un adaptador en
+     memoria que compara y escribe en dos bloqueos distintos.
 
 Después revisa dependencias, vocabulario y nombres (HEX-1, HEX-2, HEX-3, HEX-4,
 HEX-5, HEX-6 y HEX-8). Si el

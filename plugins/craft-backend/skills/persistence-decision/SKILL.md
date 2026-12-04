@@ -69,7 +69,8 @@ Evalúa cada uno y escribe en el ADR qué encontraste y hacia dónde tira:
    aparte (paso 5a).
 3. **Unicidad y restricciones** que la base debe garantizar (PER-3): slugs,
    correos, cupos. Lista cada una y si la base elegida la garantiza con un
-   índice único o una restricción.
+   índice único o una restricción. El puerto lo devuelve como respuesta de
+   un `insert` propio (PER-3), no con una lectura previa.
 4. **Transacciones dentro del contexto.** ¿Algún caso de uso escribe más de
    un agregado de forma atómica? ¿Necesita outbox? Con documentos, las
    transacciones de varios documentos exigen soporte del motor (en Mongo, un
@@ -112,7 +113,7 @@ Antes de admitirlo, pregunta, en este orden:
   persistencia.
 
 **Solo si las dos respuestas son no**, admite la excepción por agregado, con
-su propio ADR (o una sección propia en el del contexto), su costo explícito
+su propio ADR, su costo explícito
 (dos módulos de infraestructura, una outbox en cada base, los dos
 contenedores en los tests y en CI) y sus disparadores de reevaluación.
 
@@ -121,7 +122,9 @@ contenedores en los tests y en CI) y sus disparadores de reevaluación.
 - **Consultas** a otro contexto: un puerto `Client` en este contexto, con su
   propio lenguaje (`OwnerProfileClient`, no `AccountClient`). Lo implementa
   una capa anticorrupción del consumidor que llama al caso de uso del otro
-  contexto y traduce. Ningún contexto depende del otro (PER-2).
+  contexto y traduce, en un módulo de puente que solo ve los contratos de
+  aplicación de los dos. Ningún contexto depende del otro (PER-2). La forma
+  del puente en el stack la da su skill (en Rust, `rust-stack`).
 - **Operaciones** que cruzan contextos: eventos de dominio, outbox en la base
   de cada contexto que emite y consumidores idempotentes. En el ADR basta con
   anotar cuáles flujos lo van a necesitar: se implementa con el primero.

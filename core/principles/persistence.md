@@ -24,7 +24,7 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Violaciones típicas.** Elegir la base del proyecto anterior sin evaluar los agregados. Un ADR sin alternativas o con disparadores vagos ("si crece mucho"). Un modelo de lectura promovido a agregado para justificar una segunda base. Un objetivo de aprendizaje presentado como necesidad del dominio.
 
-**Verificación.** Que la decisión esté bien razonada lo revisa `architecture-reviewer`. Que exista el ADR de cada contexto con un adaptador de persistencia real está pendiente de un test de arquitectura.
+**Verificación.** Que la decisión esté bien razonada lo revisa `architecture-reviewer`. Que exista el ADR de cada contexto con un adaptador de persistencia real, con su forma mínima (al menos una alternativa además de la elegida y la tabla de disparadores), está pendiente de un test de arquitectura.
 
 ---
 
@@ -32,26 +32,32 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Regla.** Un contexto guarda la identidad de lo que pertenece a otro (`OwnerId`), nunca su estado ni una relación de base de datos con él: sin claves foráneas, joins, vistas, tablas o colecciones compartidas, ni transacciones que abarquen dos contextos. Vale igual si los contextos comparten servidor de base o si usan bases distintas.
 
-- **Consultas** a otro contexto: un puerto `Client` en el contexto que consulta, con su propio lenguaje (HEX-5). Lo implementa una capa anticorrupción del consumidor, que llama al caso de uso del proveedor y traduce. Ningún contexto depende del otro.
+- **Consultas** a otro contexto: un puerto `Client` en el contexto que consulta, con su propio lenguaje (HEX-5). Lo implementa una capa anticorrupción del consumidor, que llama al caso de uso del proveedor y traduce. Vive en un módulo de puente propio, que solo ve el contrato de aplicación de los dos contextos (el puerto del consumidor y el caso de uso del proveedor), nunca su dominio ni su infraestructura. Ningún contexto depende del otro: el puente depende de los dos. No vive en el kernel (que no tiene modelo de negocio, HEX-8) ni en el composition root (que cablea pero no implementa, HEX-5).
 - **Operaciones** que cruzan contextos: eventos de dominio, publicados con una outbox en la base del contexto que los emite y consumidos de forma idempotente. Se implementa con el primer flujo que lo necesite.
 
 **Fundamento.** Una clave foránea entre contextos ata su ciclo de vida, sus migraciones y su despliegue: ya no se puede mover uno a otra base o a otro servicio sin tocar el otro. La identidad sola sobrevive a cualquier cambio de almacén. La capa anticorrupción mantiene cada modelo intacto: el consumidor no aprende el lenguaje del proveedor.
 
 **Violaciones típicas.** Una migración de `communities` con `REFERENCES accounts(id)`. Un join a una tabla de otro contexto "porque está en la misma base". Copiar el nombre del dueño en la comunidad sin un evento que lo mantenga. Un adaptador que lee directo la tabla de otro contexto en vez de llamar a su caso de uso. Una transacción que escribe en dos contextos.
 
-**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre crates de contextos ya las verifica HEX-1.
+**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos ya las verifica HEX-1. Están pendientes de test: las dependencias del módulo de puente y las claves foráneas hacia tablas que no crean las migraciones del mismo contexto.
 
 ---
 
 ## PER-3 — El almacén garantiza la unicidad y las restricciones
 
-**Regla.** Una unicidad o una restricción que la base puede garantizar la garantiza la base (índice único, restricción), y el puerto la devuelve como un resultado esperado (`Inserted::AlreadyExists`), no como un error técnico ni como una lectura previa. Una lectura antes de escribir se admite como optimización (fallar rápido, no llamar a un tercero), nunca como la garantía. El adaptador en memoria la garantiza con la misma atomicidad, y la batería de contrato del puerto incluye un caso de inserción concurrente.
+**Regla.** Una unicidad o una restricción que la base puede garantizar la garantiza la base (índice único, restricción), y el puerto la devuelve como **éxito** con un valor que nombra la respuesta, no como un error técnico ni como una lectura previa:
+
+- El alta es su propia operación (`insert`), separada de la actualización (`save`): actualizar un agregado no debe chocar con su propia clave.
+- `insert` devuelve un tipo nombrado por concepto, en los DTO del puerto (HEX-6), con una variante por respuesta: guardado, o ya existe, y cuál clave chocó si hay más de una (`CommunityInsertion::Inserted`, `CommunityInsertion::SlugTaken`).
+- Es éxito porque el almacén **respondió** sobre su estado, como un `ModerationVerdict` de rechazo (ERR-3). El caso de uso decide que eso es un conflicto (ERR-1). Que el almacén no responda sigue siendo árbol B.
+
+Una lectura antes de escribir se admite como optimización (fallar rápido, no llamar a un tercero), nunca como la garantía. El adaptador en memoria la garantiza con la misma atomicidad, y la batería de contrato del puerto incluye un caso de alta duplicada y uno de altas concurrentes.
 
 **Fundamento.** "Leer y después escribir" tiene una ventana: dos peticiones simultáneas pasan la lectura y las dos escriben. Solo el almacén ve las dos escrituras a la vez. Devolverlo como un valor sigue ERR-1 y ERR-3: el caso de uso decide que existir es un conflicto, y una falla del almacén sigue siendo árbol B.
 
 **Violaciones típicas.** Un handler que hace `find_by_slug` y, si no hay nada, `save`, sin índice único detrás. Un adaptador que deja pasar la violación de unicidad como `Fault` (un 500 en vez de un 409). Un adaptador en memoria que compara y guarda en dos bloqueos distintos.
 
-**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad, la batería de contrato de cada puerto (TDD-2), cuando tenga su caso concurrente.
+**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad la comprueba la batería de contrato de cada puerto con unicidad (TDD-2); que cada una tenga sus casos de duplicado y de concurrencia está pendiente de un test de arquitectura.
 
 ---
 
@@ -75,7 +81,7 @@ Para no confundir patrones del mapa de contextos:
 |---|---|---|
 | Kernel (HEX-8) | Técnica: tipos de resultado, fallas y capacidades | Ningún modelo de negocio. No es un *shared kernel* de DDD |
 | Capa anticorrupción (PER-2) | Del consumidor: traduce al lenguaje del consumidor | Nada: llama al caso de uso del proveedor |
-| Eventos de dominio (PER-2) | Publicados por el proveedor, consumidos de forma idempotente | El contrato del evento |
+| Eventos entre contextos (PER-2) | Publicados por el proveedor, consumidos de forma idempotente | El contrato del evento de integración (dónde vive: decisión abierta) |
 | Identidad (PER-2) | Referencia | Solo el identificador |
 
 Un modelo compartido de verdad entre dos contextos (*shared kernel* de DDD) sería una decisión propia, con su ADR. No es el lugar de las capas anticorrupción.
@@ -90,11 +96,11 @@ Un modelo compartido de verdad entre dos contextos (*shared kernel* de DDD) ser�
 | Una segunda base para un modelo de lectura | Un almacén especializado alimentado por eventos (PER-1) |
 | Una clave foránea a otro contexto | Su identidad como value object propio (PER-2) |
 | Leer la tabla de otro contexto | Puerto `Client` y capa anticorrupción (PER-2) |
-| `find` y después `save` para la unicidad | Índice único y `Inserted::AlreadyExists` (PER-3) |
+| `find` y después `save` para la unicidad | Índice único e `insert` con su respuesta (`SlugTaken`) (PER-3) |
 | El driver junto al adaptador en memoria | Un módulo por tecnología y contexto (PER-4) |
 
 ---
 
 ## Decisiones abiertas
 
-Ninguna por ahora. Una decisión nueva se anota aquí hasta que tenga regla.
+- **Dónde vive el contrato de un evento de integración.** Un evento de dominio es del contexto que lo emite; su consumidor en otro contexto no puede depender de ese dominio (HEX-1), y el kernel no admite vocabulario de negocio (HEX-8). Se decide con el primer flujo entre contextos, junto con la outbox.

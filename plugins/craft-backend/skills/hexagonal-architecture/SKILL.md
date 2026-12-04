@@ -77,8 +77,8 @@ de persistencia real).
   handler traduce su error con `match` exhaustivo. Nunca un handler que llama a otro.
 
 **Puertos salientes (HEX-5)**
-- Sufijo por rol: `Repository`, `Cache`, `Gateway` (tercero), `Client` (servicio
-  propio), `Synchronizer`, `Publisher` (eventos de dominio en el proceso),
+- Sufijo por rol: `Repository`, `Cache`, `Gateway` (tercero), `Client` (otro
+  contexto o servicio propio), `Synchronizer`, `Publisher` (eventos de dominio en el proceso),
   `Service` (último recurso). **Prohibido `Port`.**
 - Nombres propios, sin sufijo: `UnitOfWork`, la frontera transaccional. La
   declara `application`; nunca una anotación del framework en el handler.
