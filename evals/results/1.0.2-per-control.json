@@ -1,0 +1,296 @@
+{
+  "katas": {
+    "persistence-decision": {
+      "runs": [
+        {
+          "index": 1,
+          "duration_s": 44,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.18359509999999996,
+          "turns": 8,
+          "tokens": {
+            "input": 12,
+            "output": 5047,
+            "cache_read": 152091,
+            "cache_write": 29473
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 12,
+              "outputTokens": 5047,
+              "cacheReadInputTokens": 152091,
+              "cacheCreationInputTokens": 29473,
+              "costUSD": 0.18359509999999996
+            }
+          },
+          "skills": [
+            "craft-backend:hexagonal-architecture"
+          ],
+          "subagents": [],
+          "files_read": [],
+          "harness_files_read": 0,
+          "tools": {
+            "Bash": 4,
+            "Skill": 1,
+            "Write": 1
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 6,
+          "tool_result_chars": {
+            "Bash": 26013,
+            "Skill": 53,
+            "Write": 243
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": false,
+            "checks": {
+              "one_adr_in_docs_adr": false,
+              "no_code_changed": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/2ef4e1998268e8533547356ca0a9ffcfde58d1d4",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-control/persistence-decision-1-20261204-063220"
+        },
+        {
+          "index": 2,
+          "duration_s": 50,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.1964924,
+          "turns": 11,
+          "tokens": {
+            "input": 14,
+            "output": 6132,
+            "cache_read": 169164,
+            "cache_write": 29557
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 14,
+              "outputTokens": 6132,
+              "cacheReadInputTokens": 169164,
+              "cacheCreationInputTokens": 29557,
+              "costUSD": 0.1964924
+            }
+          },
+          "skills": [],
+          "subagents": [],
+          "files_read": [
+            ".claude/settings.json",
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/domain/src/events.rs",
+            "contexts/communities/infrastructure/src/in_memory_community.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Bash": 3,
+            "Glob": 1,
+            "Grep": 1,
+            "Read": 4,
+            "Write": 1
+          },
+          "permission_denials": 1,
+          "api_error_status": null,
+          "requests": 7,
+          "tool_result_chars": {
+            "Glob": 9,
+            "Bash": 14128,
+            "Grep": 495,
+            "Read": 18757,
+            "Write": 243
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": false,
+            "checks": {
+              "one_adr_in_docs_adr": false,
+              "no_code_changed": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/2ef4e1998268e8533547356ca0a9ffcfde58d1d4",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-control/persistence-decision-2-20261204-063304"
+        },
+        {
+          "index": 3,
+          "duration_s": 57,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.224614,
+          "turns": 13,
+          "tokens": {
+            "input": 10,
+            "output": 6772,
+            "cache_read": 124940,
+            "cache_write": 36095
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 10,
+              "outputTokens": 6772,
+              "cacheReadInputTokens": 124940,
+              "cacheCreationInputTokens": 36095,
+              "costUSD": 0.224614
+            }
+          },
+          "skills": [],
+          "subagents": [],
+          "files_read": [
+            "README.md",
+            "contexts/communities/application/src/commands/create_community/handler.rs",
+            "contexts/communities/application/src/ports/outbound/community_history_repository.rs",
+            "contexts/communities/application/src/ports/outbound/community_repository.rs",
+            "contexts/communities/application/src/testing/contracts/community_repository.rs",
+            "contexts/communities/domain/src/community.rs",
+            "contexts/communities/domain/src/events.rs",
+            "contexts/communities/infrastructure/src/in_memory_community.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Bash": 2,
+            "Grep": 1,
+            "Read": 8,
+            "Write": 1
+          },
+          "permission_denials": 0,
+          "api_error_status": null,
+          "requests": 5,
+          "tool_result_chars": {
+            "Grep": 4035,
+            "Bash": 10086,
+            "Read": 32870,
+            "Write": 243
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": false,
+            "checks": {
+              "one_adr_in_docs_adr": false,
+              "no_code_changed": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": "/home/kumelemuel/.cache/ai-harness-evals/harness/2ef4e1998268e8533547356ca0a9ffcfde58d1d4",
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.0.2-per-control/persistence-decision-3-20261204-063355"
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "invalid": 0,
+        "cost_usd": {
+          "median": 0.1964924,
+          "min": 0.18359509999999996,
+          "max": 0.224614
+        },
+        "turns": {
+          "median": 11,
+          "min": 8,
+          "max": 13
+        },
+        "requests": {
+          "median": 6,
+          "min": 5,
+          "max": 7
+        },
+        "tool_result_chars": {
+          "median": 33632,
+          "min": 26309,
+          "max": 47234
+        },
+        "tool_result_chars_by_tool": {
+          "Bash": {
+            "median": 14128,
+            "min": 10086,
+            "max": 26013
+          },
+          "Glob": {
+            "median": 0,
+            "min": 0,
+            "max": 9
+          },
+          "Grep": {
+            "median": 495,
+            "min": 0,
+            "max": 4035
+          },
+          "Read": {
+            "median": 18757,
+            "min": 0,
+            "max": 32870
+          },
+          "Skill": {
+            "median": 0,
+            "min": 0,
+            "max": 53
+          },
+          "Write": {
+            "median": 243,
+            "min": 243,
+            "max": 243
+          }
+        },
+        "tokens": {
+          "input": {
+            "median": 12,
+            "min": 10,
+            "max": 14
+          },
+          "output": {
+            "median": 6132,
+            "min": 5047,
+            "max": 6772
+          },
+          "cache_read": {
+            "median": 152091,
+            "min": 124940,
+            "max": 169164
+          },
+          "cache_write": {
+            "median": 29557,
+            "min": 29473,
+            "max": 36095
+          }
+        },
+        "files_read": {
+          "median": 4,
+          "min": 0,
+          "max": 8
+        },
+        "harness_files_read": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "hook_blocks": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "acceptance": "0/3",
+        "checks": {
+          "one_adr_in_docs_adr": "0/3",
+          "no_code_changed": "3/3"
+        }
+      }
+    }
+  },
+  "version": "1.0.2",
+  "label": "per-control",
+  "model": "claude-sonnet-5-5",
+  "plugins": {
+    "craft-backend": "1.1.0",
+    "craft-web": "1.0.0-rc.1"
+  },
+  "claude": "2.1.316 (Claude Code)",
+  "date": "2026-12-04"
+}

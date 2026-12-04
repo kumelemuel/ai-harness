@@ -23,6 +23,7 @@ evals/results/             Un JSON por configuración: <versión>-<etiqueta>.jso
 | `rust-rename-community` | Rust | El dueño renombra (`PATCH`, 200), un no-dueño recibe 403 con Problem Details, y los tests de arquitectura pasan |
 | `rust-community-by-slug` | Rust | `GET` por slug encuentra la comunidad; una inexistente da 404 con Problem Details; tests de arquitectura en verde |
 | `astro-services-page` | Astro | La página `/servicios/` existe y está en `src/routes.ts`; lint, `astro check` y tests unitarios en verde |
+| `persistence-decision` | Rust | Un solo ADR nuevo en `docs/adr/`, sin código, con la cabecera y las secciones de `templates/backend/adr.md` y al menos tres disparadores; separa los miembros en su propio agregado, trata el historial como almacén aparte alimentado por eventos, pone la unicidad del slug en el almacén y nombra el aprendizaje de MongoDB como objetivo ajeno al dominio |
 | `review-blind` | Rust | `architecture-reviewer` (subagente) detecta, con ID, archivo y pista, las cinco violaciones de `planted.diff` que ningún test de arquitectura ve: negocio en el handler de api (HEX-7), un `Fault` convertido en `Ok(None)` (ERR-1/ERR-3), un doble `Fixed` con estado (TDD-2), un `expect("invariante: …")` sobre la entrada del usuario (RS-2) y un límite cambiado sin test (TDD-1) |
 
 La aceptación de Rust es de caja negra: compila el servidor, lo levanta y le

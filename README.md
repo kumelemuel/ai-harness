@@ -8,12 +8,12 @@ subagentes y hooks que el agente carga solo cuando los necesita.
 ## Estructura
 
 ```
-core/principles/        Fuente de verdad, un archivo por tema (HEX, ERR, TDD, VER, WEB)
+core/principles/        Fuente de verdad, un archivo por tema (HEX, ERR, TDD, VER, PER, WEB)
 core/verification.md    Inventario: cómo se verifica cada principio y decisión de stack
 stacks/                 Traducción por stack; rust/template y astro/template son ejecutables
 templates/backend/      Documento de adopción y plantilla de ADR
 templates/web/          Proceso comercial: descubrimiento, spec, cotización, entrega
-plugins/craft-backend/  Plugin de Claude Code: hexagonal, errores, TDD, Rust
+plugins/craft-backend/  Plugin de Claude Code: hexagonal, errores, TDD, persistencia, Rust
 plugins/craft-web/      Plugin de Claude Code: principios WEB, Astro, proceso comercial
 scripts/                Verificador de consistencia, runner de katas y sus tests
 evals/                  Katas: corrección y consumo con sesiones reales
@@ -28,7 +28,7 @@ que hay una sola copia de cada principio.
 
 | Plugin | Contenido |
 |--------|-----------|
-| `craft-backend` | Skills `hexagonal-architecture`, `error-handling`, `tdd`, `rust-stack` y `adoption`; subagente `architecture-reviewer`; hooks `PreToolUse`, `PostToolUse` y `Stop` para workspaces Rust |
+| `craft-backend` | Skills `hexagonal-architecture`, `error-handling`, `tdd`, `rust-stack`, `persistence-decision` y `adoption`; subagente `architecture-reviewer`; hooks `PreToolUse`, `PostToolUse` y `Stop` para workspaces Rust |
 | `craft-web` | Skills `web-principles`, `astro-stack` y `client-delivery`; subagente `site-auditor`; hooks `PostToolUse` y `Stop` para sitios Astro con `src/routes.ts` |
 
 ## Modelos

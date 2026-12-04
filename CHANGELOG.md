@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.1.0 — 2026-12-04
+
+Plugins: `craft-backend` 1.1.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Principios de persistencia** (PER-1 a PER-4, `core/principles/persistence.md`):
+  la base se decide por contexto con un ADR, y por defecto hay una base por
+  contexto; entre contextos solo hay identidad, con un puerto `Client` y una
+  capa anticorrupción en un módulo de puente; el almacén garantiza la
+  unicidad y la devuelve como respuesta de `insert`; los drivers van en su
+  propio módulo. El verificador reconoce el prefijo `PER`.
+- **Skill `persistence-decision`**: evalúa cada agregado y los siete
+  criterios del dominio, admite objetivos ajenos al dominio si el ADR los
+  nombra, advierte colecciones sin límite y tensiones, y solo admite una
+  segunda base después de descartar un modelo de lectura y otro contexto.
+  Escribe el ADR con `templates/backend/adr.md`.
+- **`architecture-reviewer`, prioridad 7** (PER-1, PER-2, PER-3).
+- **Kata `persistence-decision`**.
+
+### Cambiado
+- **HEX-5 `Client`**: otro contexto o servicio del mismo sistema, también en
+  el mismo proceso.
+
+### Katas
+- `persistence-decision` (Sonnet 5.5, intercalada con el control `main`):
+  rama 3/3, $0.29 ($0.23–$0.30), 15 turnos (14–17); control 0/3, $0.20
+  ($0.18–$0.22), 11 turnos (8–13). Sin la skill, ninguna corrida dejó el ADR
+  en `docs/adr/`.
+- `review-blind` (Haiku 5.5 con el revisor en Opus, intercalada): rama 3/3,
+  $0.25 ($0.24–$0.32); control 3/3, $0.20 ($0.19–$0.26). La prioridad 7 no
+  hace perder ninguna de las cinco violaciones; los rangos de costo se
+  solapan.
+
 ## 1.0.2 — 2026-12-04
 
 Plugins: `craft-backend` 1.0.1 (sin cambios), `craft-web` 1.0.0-rc.1 (sin

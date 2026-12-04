@@ -13,7 +13,9 @@ Léelas cuando una regla de abajo no alcance para decidir, o cuando vayas a
 desviarte de una: **no te desvíes sin citar el ID del principio y explicar por qué**.
 
 Skills relacionadas: `error-handling` (todo lo que sea `Result`, tipos de error,
-adaptadores que fallan, traducción a HTTP) y `tdd` (cómo y en qué orden testear).
+adaptadores que fallan, traducción a HTTP), `tdd` (cómo y en qué orden testear) y
+`persistence-decision` (qué base usa un contexto, antes de su primer adaptador
+de persistencia real).
 
 ## Disposición
 
@@ -75,8 +77,8 @@ adaptadores que fallan, traducción a HTTP) y `tdd` (cómo y en qué orden teste
   handler traduce su error con `match` exhaustivo. Nunca un handler que llama a otro.
 
 **Puertos salientes (HEX-5)**
-- Sufijo por rol: `Repository`, `Cache`, `Gateway` (tercero), `Client` (servicio
-  propio), `Synchronizer`, `Publisher` (eventos de dominio en el proceso),
+- Sufijo por rol: `Repository`, `Cache`, `Gateway` (tercero), `Client` (otro
+  contexto o servicio propio), `Synchronizer`, `Publisher` (eventos de dominio en el proceso),
   `Service` (último recurso). **Prohibido `Port`.**
 - Nombres propios, sin sufijo: `UnitOfWork`, la frontera transaccional. La
   declara `application`; nunca una anotación del framework en el handler.

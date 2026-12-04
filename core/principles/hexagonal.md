@@ -109,7 +109,7 @@ nombres de capa y la dirección de dependencias no.
 | `Repository` | Persistencia durable |
 | `Cache` | Datos volátiles (TTL, uso único, no persistidos) |
 | `Gateway` | Servicio de un tercero |
-| `Client` | Otro servicio del mismo sistema |
+| `Client` | Otro contexto o servicio del mismo sistema, en el mismo proceso o remoto (consultas entre contextos: PER-2) |
 | `Synchronizer` | Publicar o sincronizar estado hacia otro sistema |
 | `Publisher` | Despachar eventos de dominio dentro del proceso, a los suscriptores del contexto (HEX-7) |
 | `Service` | Utilidad técnica que no encaja en lo anterior (último recurso). Es el único uso del sufijo: nunca en `domain` ni en `application` fuera de `ports/outbound` (HEX-7) |
