@@ -1,0 +1,19 @@
+# Fixture de tools/architecture: persistencia por contexto (PER-1, PER-2,
+# PER-4). Cada caso está anotado en su Cargo.toml o en su ADR. No es miembro de
+# ningún workspace real; los tests solo lo leen.
+[workspace]
+members = ["kernel", "contexts/*/*", "bridges/*", "apps/*", "tools/*"]
+
+[workspace.dependencies]
+kernel = { path = "kernel" }
+iam-domain = { path = "contexts/iam/domain" }
+iam-application = { path = "contexts/iam/application" }
+billing-application = { path = "contexts/billing/application" }
+shop-application = { path = "contexts/shop/application" }
+iam-infrastructure-postgres = { path = "contexts/iam/infrastructure-postgres" }
+bridges-billing-iam = { path = "bridges/billing-iam" }
+redis = "0.27"
+stripe = "0.1"
+sqlx = "0.8"
+mongodb = "3"
+testcontainers = "0.25"

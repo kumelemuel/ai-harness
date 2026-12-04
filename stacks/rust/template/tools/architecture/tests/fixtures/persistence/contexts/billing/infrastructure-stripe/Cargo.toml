@@ -1,0 +1,7 @@
+[package]
+name = "billing-infrastructure-stripe"
+
+# PER-1: un crate de tecnología sin driver no persiste y no necesita ADR.
+[dependencies]
+kernel.workspace = true
+stripe.workspace = true

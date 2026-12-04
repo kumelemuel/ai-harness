@@ -1,5 +1,52 @@
 # Changelog
 
+## 1.2.0 — 2026-12-04
+
+Plugins: `craft-backend` 1.2.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Crates de tecnología** (PER-4): `contexts/{ctx}/infrastructure-{tecnología}`
+  es la infraestructura del contexto para esa tecnología. Antes hacía fallar
+  la clasificación como capa desconocida.
+- **Puentes** (PER-2, HEX-1, HEX-5): la capa `bridges/{consumidor}-{proveedor}`
+  es la capa anticorrupción del consumidor. Ve el kernel y los dos
+  `application`, y solo el composition root depende de ella. Su adaptador es
+  `InProcess{Concepto}Adapter`.
+- **`per_4_database_drivers_only_in_technology_infrastructure`**: drivers,
+  pools, migradores y contenedores de prueba, por familia y por paquete real,
+  solo en los crates de tecnología. También revisa los miembros sin capa.
+- **`per_1_persistence_crates_have_an_adr`**: cada crate de tecnología con un
+  driver tiene un ADR de persistencia vigente que nombra su contexto y su
+  tecnología, con alternativas y disparadores.
+
+### Cambiado
+- Para sincronizar desde `v1.1.0`: tests nuevos `per_1_*`, `per_2_*` y `per_4_*`
+  (`tests/persistence.rs`, `tests/dependencies.rs`) y
+  `hex_5_adapters_are_checked_in_bridges`, con el fixture
+  `tests/fixtures/persistence/`. No cambian claves de `baseline.txt`. El
+  conjunto de material de `hex_2_server_frameworks_only_at_the_edge` pasa a
+  llamarse "crates fuera de api, edge y bootstrap (kernel, domain,
+  application, infrastructure, bridge)". Con `ARCH_REQUIRE_MATERIAL=1`, un
+  proyecto sin crates de tecnología necesita exenciones de material para
+  `per_1` y `per_4` (conjunto "crates de infraestructura por tecnología"),
+  como las temporales de la plantilla.
+
+### Filas que cambiaron de mecanismo
+- PER-1 (ADR de cada crate de persistencia): de `pendiente` a `test`.
+- PER-2 (dependencias del puente): de `pendiente` a `test`.
+- PER-4: de `pendiente` a `test`.
+
+### Katas
+- Sonnet 5.5, intercaladas con el control `main` (las corridas cortadas por
+  el límite de uso se repitieron con la misma etiqueta):
+  - `rust-community-by-slug`: rama 3/3, $0.54 ($0.52–$0.62), 60 turnos
+    (60–64); control 3/3, $0.53 ($0.50–$0.57), 46 turnos (44–52). Los turnos
+    no se solapan: la rama hace más turnos y lee más archivos (19 contra 2),
+    por el mismo costo. La causa no está aislada.
+  - `rust-rename-community`: rama 3/3, $0.94 ($0.87–$0.98), 75 turnos
+    (73–96); control 3/3, $1.02 ($0.90–$1.67), 72 turnos. Los rangos se
+    solapan.
+
 ## 1.1.0 — 2026-12-04
 
 Plugins: `craft-backend` 1.1.0, `craft-web` 1.0.0-rc.1 (sin cambios).

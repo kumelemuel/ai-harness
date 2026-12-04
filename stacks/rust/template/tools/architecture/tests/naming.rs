@@ -1268,9 +1268,8 @@ fn first_word(name: &str) -> &str {
     &name[..end]
 }
 
-#[test]
-fn hex_5_adapters_are_named_by_technology_and_concept() {
-    let all = crates();
+/// Violaciones de HEX-5 en los adaptadores, y adaptadores de producción y dobles revisados.
+fn adapter_violations(all: &[Crate]) -> (Vec<String>, usize, usize) {
     let ports: Vec<String> = all
         .iter()
         .filter(|c| c.layer == Layer::Application)
@@ -1287,7 +1286,7 @@ fn hex_5_adapters_are_named_by_technology_and_concept() {
     let mut violations = Vec::new();
     let (mut production, mut doubles) = (0, 0);
 
-    for krate in &all {
+    for krate in all {
         for (path, imp, test) in trait_impls(krate) {
             let Some((_, trait_path, _)) = &imp.trait_ else {
                 continue;
@@ -1339,26 +1338,51 @@ fn hex_5_adapters_are_named_by_technology_and_concept() {
                 }
                 Some(_) => {}
             }
-            if krate.layer != Layer::Infrastructure {
+            if !matches!(krate.layer, Layer::Infrastructure | Layer::Bridge) {
                 violations.push(format!(
                     "{at}: `{name}` es un adaptador de producción en `{}` ({:?}); los \
-                     adaptadores viven en el anillo de infraestructura",
+                     adaptadores viven en el anillo de infraestructura o en un puente (PER-2)",
                     krate.name, krate.layer
                 ));
             }
         }
     }
 
+    (violations, production, doubles)
+}
+
+#[test]
+fn hex_5_adapters_are_named_by_technology_and_concept() {
+    let (violations, production, doubles) = adapter_violations(&crates());
+
     assert_no_violations(
         "hex_5_adapters_are_named_by_technology_and_concept",
         "HEX-5 / TDD-2: un adaptador se llama {Tecnología}{Concepto}Adapter y vive en \
-         infraestructura; un doble, {Fake|Fixed|Stub|Spy}{Concepto}Adapter. Concepto es el \
+         infraestructura o en un puente (PER-2); un doble, {Fake|Fixed|Stub|Spy}{Concepto}Adapter. Concepto es el \
          puerto sin su sufijo de rol o, si es una capacidad del kernel (HEX-8), su nombre completo",
         &[
             ("adaptadores de producción", production),
             ("dobles de test", doubles),
         ],
         violations,
+    );
+}
+
+/// PER-2 / HEX-5: un adaptador de producción vive en infraestructura o en un
+/// puente; en el puente también rige el nombre (`Fake…` es de un doble).
+#[test]
+fn hex_5_adapters_are_checked_in_bridges() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence");
+
+    let (violations, production, _) = adapter_violations(&common::crates_at(&fixture));
+
+    assert_eq!(production, 2, "{violations:#?}");
+    assert_eq!(violations.len(), 1, "{violations:#?}");
+    assert!(
+        violations[0].contains("FakeOwnerProfileAdapter")
+            && violations[0].contains("prefijo de doble"),
+        "{violations:#?}"
     );
 }
 

@@ -24,7 +24,7 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Violaciones típicas.** Elegir la base del proyecto anterior sin evaluar los agregados. Un ADR sin alternativas o con disparadores vagos ("si crece mucho"). Un modelo de lectura promovido a agregado para justificar una segunda base. Un objetivo de aprendizaje presentado como necesidad del dominio.
 
-**Verificación.** Que la decisión esté bien razonada lo revisa `architecture-reviewer`. Que exista el ADR de cada contexto con un adaptador de persistencia real, con su forma mínima (al menos una alternativa además de la elegida y la tabla de disparadores), está pendiente de un test de arquitectura.
+**Verificación.** Que la decisión esté bien razonada lo revisa `architecture-reviewer`. Que cada contexto con un módulo de persistencia por tecnología tenga su ADR, con filas en las alternativas y en los disparadores, lo verifica un test de arquitectura (en Rust, `tests/persistence.rs::per_1_*`).
 
 ---
 
@@ -39,7 +39,7 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Violaciones típicas.** Una migración de `communities` con `REFERENCES accounts(id)`. Un join a una tabla de otro contexto "porque está en la misma base". Copiar el nombre del dueño en la comunidad sin un evento que lo mantenga. Un adaptador que lee directo la tabla de otro contexto en vez de llamar a su caso de uso. Una transacción que escribe en dos contextos.
 
-**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos ya las verifica HEX-1. Están pendientes de test: las dependencias del módulo de puente y las claves foráneas hacia tablas que no crean las migraciones del mismo contexto.
+**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos y las del puente las verifica un test de arquitectura (en Rust, `tests/dependencies.rs::hex_1_*` y `per_2_*`). Las claves foráneas hacia tablas que no crean las migraciones del mismo contexto están pendientes de test.
 
 ---
 
@@ -69,7 +69,7 @@ Una lectura antes de escribir se admite como optimización (fallar rápido, no l
 
 **Violaciones típicas.** `sqlx` en el crate de infraestructura que también tiene el adaptador en memoria. Un driver en `application` para usar su tipo de error. El composition root que nombra tipos del driver en vez de pedirle al módulo de la tecnología que se conecte.
 
-**Verificación.** Pendiente de un test de arquitectura sobre las dependencias declaradas.
+**Verificación.** Un test de arquitectura sobre las dependencias declaradas, en todas las secciones (en Rust, `tests/persistence.rs::per_4_*`).
 
 ---
 

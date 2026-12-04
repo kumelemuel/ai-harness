@@ -15,3 +15,5 @@
 # Borrarla sí puede el agente, cuando el test lo pide: quitar una exención
 # endurece la verificación, como achicar la línea base.
 # En un proyecto nuevo y en la plantilla queda vacía.
+per_4_database_drivers_only_in_technology_infrastructure | crates de infraestructura por tecnología | la plantilla aún no tiene un adaptador de persistencia real; el ejemplo Postgres lo trae
+per_1_persistence_crates_have_an_adr | crates de infraestructura por tecnología | la plantilla aún no tiene un adaptador de persistencia real; el ejemplo Postgres lo trae

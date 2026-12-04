@@ -49,9 +49,14 @@ contexts/{ctx}/
 │       ├── errors.rs           hojas compartidas (ERR-2)
 │       ├── testing.rs          dobles (Fake…Adapter) + block_on, feature `testing`
 │       └── testing/contracts/  {puerto}.rs: batería de contrato + macro {puerto}_contract!
-├── infrastructure/             → kernel, {ctx}-domain, {ctx}-application (+ sqlx…)
+├── infrastructure/             → kernel, {ctx}-domain, {ctx}-application. En memoria y sin drivers
+├── infrastructure-{tecnología}/ → lo mismo + el driver de esa tecnología (PER-4): infrastructure-postgres…
 └── api/                        → kernel, {ctx}-application, edge-http (+ axum, serde). Nunca domain.
     └── src/                    {Ctx}Api { use cases, faults }.protected()/public() → Router
+bridges/{consumidor}-{proveedor}/  capa anticorrupción (PER-2): implementa un puerto `…Client` del
+                                consumidor llamando a un caso de uso del proveedor. → kernel y los dos
+                                application, nunca un domain ni una infraestructura. `bridges/*` entra en
+                                `members` con el primer puente (Cargo no admite un glob sin coincidencias)
 apps/server/  (o app/)          composition root: cablea, no implementa
 └── src/
     ├── main.rs                 lee la configuración, compone las rutas: iam.protect(ctx.protected())
@@ -60,9 +65,11 @@ apps/server/  (o app/)          composition root: cablea, no implementa
 tools/architecture/             tests de arquitectura (VER-1)
 ```
 
-Nombres de crate: `{ctx}-domain`, `{ctx}-application`, `{ctx}-infrastructure`, `{ctx}-api`.
-La carpeta de capa **debe** llamarse `domain`, `application`, `infrastructure` o `api`:
-los tests de arquitectura clasifican por ubicación.
+Nombres de crate: `{ctx}-domain`, `{ctx}-application`, `{ctx}-infrastructure`,
+`{ctx}-infrastructure-{tecnología}`, `{ctx}-api` y `bridges-{consumidor}-{proveedor}`.
+La carpeta de capa **debe** llamarse `domain`, `application`, `infrastructure`,
+`infrastructure-{tecnología}` o `api`, y la de un puente, `{consumidor}-{proveedor}` con
+dos contextos que existen: los tests de arquitectura clasifican por ubicación.
 
 **`edge/http` es la única pieza compartida del anillo driving.** Contiene lo
 transversal al transporte y solo ve el kernel; nunca tipos de un contexto. Un
@@ -436,6 +443,9 @@ cada invocación.
 | HEX-1 adaptador driving: `api` (y `infrastructure/http` en legacy) no nombra el dominio ni `ports::outbound`, ni en `use` (también por un módulo padre importado o un glob) ni en rutas del código. En legacy, Cargo no lo impide porque comparten crate. Tampoco el dominio ni los puertos salientes de otro contexto legacy (`iam::domain::…`), desde cualquier `api`, con el nombre que le da el código (la clave renombrada o el `[lib] name`): con el crate declarado, Cargo lo permite, y `hex_1_dependencies_*` lo cuenta por manifiesto. Un `api` central ve todos los contextos. No lee dentro de macros | `tests/naming.rs::hex_1_driving_adapters_see_only_use_cases` (`syn`) | `cargo test` |
 | HEX-2 núcleo solo con `std` + kernel; TDD-2 sus tests tampoco usan runtime ni framework (lee también `[dev-dependencies]`) | `tests/dependencies.rs::hex_2_core_*` | `cargo test` |
 | HEX-2 el código de kernel, domain y application no nombra un crate externo: `use` (también en grupo o con alias), `extern crate`, o el primer segmento de una ruta, también dentro de macros, de `derive(…)` y de `cfg_attr(…)`. Lo local (módulos e ítems del archivo, lo importado de `crate`, `self` o `super`) y los crates del workspace, también renombrados, no cuentan. Clave por archivo, una violación por crate: con el paquete ya en la línea base, un `use` nuevo en otro archivo falla. Lee `src/` y `tests/` de cada capa; no lee `build.rs`, `benches/` ni `examples/`, ni el `tests/` de un contexto legacy, que no es de una capa | `tests/dependencies.rs::hex_2_core_imports_*` (`syn`) | `cargo test` |
+| PER-4 drivers de base, pools, migradores y contenedores de prueba, por familia (`sqlx*`, `diesel*`, `sea-orm*`, `*postgres`, `mongodb`, `redis`, `rusqlite`, `testcontainers*`…) y por paquete real, solo en `contexts/{ctx}/infrastructure-{tecnología}`, en cualquier sección del manifiesto (también `[target.…]`): ni la infraestructura en memoria, ni la compartida, ni el composition root, ni un miembro sin capa (`tools/*`, `xtask`). En un contexto legacy, una violación por manifiesto | `tests/persistence.rs::per_4_database_drivers_only_in_technology_infrastructure` (`toml`) | `cargo test` |
+| PER-1 cada `contexts/{ctx}/infrastructure-{tecnología}` que declara un driver tiene en `docs/adr/` un ADR vigente (ni `Reemplazado` ni con `Reemplazado por`) con `Tema` exactamente `persistencia`, `` `{ctx}` `` en `Contextos`, la tecnología en «Decisión» (`postgres` en «PostgreSQL»), y filas que no son de la plantilla en «Alternativas consideradas» y en «Disparadores de reevaluación». Un crate de tecnología sin driver (un gateway) no lo necesita. Que el razonamiento sea bueno lo revisa el revisor | `tests/persistence.rs::per_1_persistence_crates_have_an_adr` | `cargo test` |
+| PER-2 un puente `bridges/{consumidor}-{proveedor}` depende del kernel y del `application` de sus dos contextos, nada más, y solo el composition root depende de él; un nombre que no forma exactamente un par de contextos hace fallar la clasificación. Su adaptador se llama `InProcess{Concepto}Adapter` (HEX-5) | `tests/dependencies.rs::hex_1_dependencies_point_inward`, `tests/dependencies.rs::per_2_bridges_see_only_their_two_applications`, `tests/persistence.rs::per_2_a_bridge_names_two_existing_contexts`, `tests/naming.rs::hex_5_adapters_are_checked_in_bridges` | `cargo test` |
 | HEX-2 frameworks de servidor solo en `api`, `edge` y bootstrap | `tests/dependencies.rs::hex_2_server_*` | `cargo test` |
 | HEX-3 `domain` no ve `application` | Cargo (no está declarado) + `hex_1_*` | compilación |
 | HEX-3 `domain` no declara puertos: no nombra `BoxFuture`, `Fault` ni `Failure` del kernel (por ruta, por nombre importado o con alias, también dentro de macros; `use kernel::*` falla porque no se puede verificar). El criterio es semántico, no de nombres: un puerto implica E/S | `tests/ports.rs::hex_3_*` (`syn` + tokens) | `cargo test` |
@@ -448,7 +458,7 @@ cada invocación.
 | HEX-4 el contrato no expone `domain` (tampoco el del kernel: `kernel::domain`, o `shared::domain` en legacy): campos públicos y variantes de `*Command`/`*Query`/`*Response`/`*Error`, firmas de `ports/inbound` y `pub use` del dominio en `application`, con ruta completa o con nombre importado | `tests/naming.rs::hex_4_use_case_contracts_do_not_expose_domain_types` (`syn`). Cargo no basta: `api` puede usar un valor de dominio que le llega por un campo público sin declarar el crate | `cargo test` |
 | HEX-4 / ERR-2 firma del caso de uso: `execute(&self, {Verb}{Noun}Command \| {Verb}{Noun}Query)` devuelve `Result<{Verb}{Noun}Response, Failure<{Verb}{Noun}Error>>` (o `Fault` sin árbol A), directo o en un `BoxFuture`. Los tres tipos están definidos en `commands/{verb_noun}/` o `queries/{verb_noun}/`. Sin datos que devolver, `{Verb}{Noun}Response` es un struct vacío (`pub struct VerifyAccountResponse;`), nunca `()`: `Result<(), …>` es una sola violación que lo nombra. La identidad del llamador va en el comando, no como segundo argumento. Sin alias de tipo en la firma. Sin árbol A, `Result<…, Fault>` y ningún `{Verb}{Noun}Error`. Los nombres con siglas van agrupados en el directorio: `VerifyHTTPToken` → `verify_http_token` | `tests/naming.rs::hex_4_use_case_signatures_are_their_own_contract` (`syn`) | `cargo test` |
 | HEX-5 puertos salientes con sufijo de rol (incluido `Publisher`) o un nombre propio de la lista (`UnitOfWork`), nunca `Port` | `tests/naming.rs::hex_5_outbound_ports_are_named_by_role` | `cargo test` |
-| HEX-5 / TDD-2 adaptadores `{Prefijo}{Concepto}Adapter`, en todo el workspace (`src/` y `tests/`, también `#[cfg(test)]`): todo tipo que implementa un puerto de `ports/outbound` o una capacidad del kernel. Concepto es el puerto sin su rol, o la capacidad completa. En código de test, el prefijo es `Fake`, `Fixed`, `Stub` o `Spy`. En producción, el prefijo no está vacío, no empieza con uno de esos, y el adaptador vive en infraestructura (`contexts/{ctx}/infrastructure` o `infrastructure/*`) | `tests/naming.rs::hex_5_adapters_are_named_by_technology_and_concept` (`syn`) | `cargo test` |
+| HEX-5 / TDD-2 adaptadores `{Prefijo}{Concepto}Adapter`, en todo el workspace (`src/` y `tests/`, también `#[cfg(test)]`): todo tipo que implementa un puerto de `ports/outbound` o una capacidad del kernel. Concepto es el puerto sin su rol, o la capacidad completa. En código de test, el prefijo es `Fake`, `Fixed`, `Stub` o `Spy`. En producción, el prefijo no está vacío, no empieza con uno de esos, y el adaptador vive en infraestructura (`contexts/{ctx}/infrastructure*` o `infrastructure/*`) o en un puente (`bridges/*`) | `tests/naming.rs::hex_5_adapters_are_named_by_technology_and_concept` (`syn`) | `cargo test` |
 | HEX-8 el kernel no declara dependencias (ni de test ni por `target`), sus traits públicos son marcadores de modelo o capacidades de la lista cerrada, y los marcadores no declaran métodos, tipos ni constantes (`pub trait AggregateRoot {}`; admiten supertraits estándar u otro marcador, nunca una capacidad) | `tests/kernel.rs::hex_8_*` (`toml` + `syn`) | `cargo test` |
 | HEX-6 vocabulario de DTOs y `{Caso}Http*` en `api` | `tests/naming.rs::hex_6_*` | `cargo test` |
 | HEX-6 tipos de un puerto saliente: todo tipo definido en `application` que aparece en su firma vive en `ports/outbound/dtos/` (también sus errores declarados; `dtos/` o `dtos.rs`). Un nombre del dominio, del kernel o de `std` no cuenta aunque `application` tenga un homónimo | `tests/naming.rs::hex_6_outbound_port_types_live_in_dtos` (`syn`) | `cargo test` |

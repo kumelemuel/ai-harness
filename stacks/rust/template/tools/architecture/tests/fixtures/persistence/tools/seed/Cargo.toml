@@ -1,0 +1,6 @@
+[package]
+name = "seed"
+
+# PER-4: un miembro sin capa tampoco declara drivers.
+[dependencies]
+sqlx.workspace = true
