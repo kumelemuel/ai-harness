@@ -2,9 +2,13 @@
 //! handlers. Lo pasan el fake y todos los adaptadores reales.
 //!
 //! El puerto no declara errores (ERR-3): cualquier falla es `Fault`, así que no
-//! hay casos por variante ni parámetros de la fábrica para provocarlas.
+//! hay casos por variante ni parámetros de la fábrica para provocarlas. Las
+//! respuestas de `insert` (`CommunityInsertion`) tienen un caso cada una, y la
+//! unicidad, uno de altas concurrentes (PER-3). Toda comunidad entra por
+//! `insert`; `save` solo actualiza.
 
 use crate::ports::outbound::CommunityRepository;
+use crate::ports::outbound::dtos::CommunityInsertion;
 use communities_domain::Community;
 use communities_domain::value_objects::{CommunityId, CommunityName, CommunitySlug, OwnerId};
 
@@ -15,16 +19,27 @@ fn slug(value: &str) -> CommunitySlug {
 /// Como lo guarda un handler: sin eventos pendientes, porque no se persisten.
 /// Así `find` puede devolver un agregado igual al guardado en cualquier
 /// adaptador, también en uno que reconstituye desde una base de datos.
-fn community(id: &str, slug_value: &str) -> Community {
+fn named(id: &str, slug_value: &str, name: &str) -> Community {
     let (community, _events) = Community::create(
         CommunityId::new(id.into()),
         OwnerId::new("alice".into()),
         slug(slug_value),
-        CommunityName::new("Rust Chile".into()).expect("invariante: nombre de prueba válido"),
+        CommunityName::new(name.into()).expect("invariante: nombre de prueba válido"),
         true,
     )
     .take_events();
     community
+}
+
+fn community(id: &str, slug_value: &str) -> Community {
+    named(id, slug_value, "Rust Chile")
+}
+
+async fn insert(adapter: &impl CommunityRepository, community: &Community) -> CommunityInsertion {
+    adapter
+        .insert(community)
+        .await
+        .expect("contrato: insert no falla con el adaptador sano")
 }
 
 async fn save(adapter: &impl CommunityRepository, community: &Community) {
@@ -41,13 +56,15 @@ async fn find(adapter: &impl CommunityRepository, value: &str) -> Option<Communi
         .expect("contrato: find_by_slug no falla con el adaptador sano")
 }
 
-/// Lo que se guarda se encuentra por su slug, igual a como se guardó.
-pub async fn finds_a_saved_community_by_slug<R: CommunityRepository>(new_adapter: impl Fn() -> R) {
+/// Lo que se da de alta se encuentra por su slug, igual a como se guardó.
+pub async fn finds_an_inserted_community_by_slug<R: CommunityRepository>(
+    new_adapter: impl Fn() -> R,
+) {
     let adapter = new_adapter();
-    let saved = community("c-1", "rust-chile");
-    save(&adapter, &saved).await;
+    let first = community("c-1", "rust-chile");
+    insert(&adapter, &first).await;
 
-    assert_eq!(find(&adapter, "rust-chile").await, Some(saved));
+    assert_eq!(find(&adapter, "rust-chile").await, Some(first));
 }
 
 /// "No existe" no es un error: `find_by_slug` devuelve `None` (ERR-1).
@@ -64,7 +81,7 @@ pub async fn find_by_slug_matches_the_whole_slug<R: CommunityRepository>(
     new_adapter: impl Fn() -> R,
 ) {
     let adapter = new_adapter();
-    save(&adapter, &community("c-1", "rust-chile")).await;
+    insert(&adapter, &community("c-1", "rust-chile")).await;
 
     assert_eq!(find(&adapter, "rust").await, None);
     assert_eq!(find(&adapter, "rust-chile-sur").await, None);
@@ -77,32 +94,156 @@ pub async fn finds_each_community_by_its_own_slug<R: CommunityRepository>(
     let adapter = new_adapter();
     let chile = community("c-1", "rust-chile");
     let peru = community("c-2", "rust-peru");
-    save(&adapter, &chile).await;
-    save(&adapter, &peru).await;
+    insert(&adapter, &chile).await;
+    insert(&adapter, &peru).await;
 
     assert_eq!(find(&adapter, "rust-chile").await, Some(chile));
     assert_eq!(find(&adapter, "rust-peru").await, Some(peru));
 }
 
-/// Guardar un agregado con un id existente lo reemplaza: no lo duplica ni deja
-/// visible el estado anterior.
+/// Un alta con un slug libre responde `Inserted`.
+pub async fn insert_with_a_free_slug_is_inserted<R: CommunityRepository>(
+    new_adapter: impl Fn() -> R,
+) {
+    let adapter = new_adapter();
+
+    assert_eq!(
+        insert(&adapter, &community("c-1", "rust-chile")).await,
+        CommunityInsertion::Inserted
+    );
+}
+
+/// Un alta con un slug ocupado responde `SlugTaken` y no guarda nada: la
+/// comunidad que ya tenía el slug sigue intacta.
+pub async fn insert_with_a_taken_slug_is_slug_taken<R: CommunityRepository>(
+    new_adapter: impl Fn() -> R,
+) {
+    let adapter = new_adapter();
+    let first = community("c-1", "rust-chile");
+    insert(&adapter, &first).await;
+
+    let second = community("c-2", "rust-chile");
+
+    assert_eq!(
+        insert(&adapter, &second).await,
+        CommunityInsertion::SlugTaken
+    );
+    assert_eq!(find(&adapter, "rust-chile").await, Some(first));
+}
+
+/// Un id repetido no es una respuesta del almacén: es el generador de ids
+/// roto, como una clave primaria violada. Es `Fault` y no reemplaza nada.
+pub async fn insert_with_an_existing_id_is_a_fault<R: CommunityRepository>(
+    new_adapter: impl Fn() -> R,
+) {
+    let adapter = new_adapter();
+    let first = community("c-1", "rust-chile");
+    insert(&adapter, &first).await;
+
+    let outcome = adapter.insert(&community("c-1", "rust-peru")).await;
+
+    assert!(
+        outcome.is_err(),
+        "contrato: un id repetido es Fault: {outcome:?}"
+    );
+    assert_eq!(find(&adapter, "rust-peru").await, None);
+    assert_eq!(find(&adapter, "rust-chile").await, Some(first));
+}
+
+/// `save` actualiza la comunidad con el mismo id: no la duplica ni deja
+/// visible el estado anterior. El slug no cambia en una actualización.
 pub async fn save_replaces_the_community_with_the_same_id<R: CommunityRepository>(
     new_adapter: impl Fn() -> R,
 ) {
     let adapter = new_adapter();
-    save(&adapter, &community("c-1", "first")).await;
-    let second = community("c-1", "second");
-    save(&adapter, &second).await;
+    insert(&adapter, &named("c-1", "rust-chile", "Rust Chile")).await;
+    let renamed = named("c-1", "rust-chile", "Rust en Chile");
 
-    assert_eq!(find(&adapter, "first").await, None);
-    assert_eq!(find(&adapter, "second").await, Some(second));
+    save(&adapter, &renamed).await;
+
+    assert_eq!(find(&adapter, "rust-chile").await, Some(renamed));
+}
+
+/// `save` no es un alta: con un id desconocido no crea nada (el alta, con su
+/// unicidad, es `insert`).
+pub async fn save_does_not_create_an_unknown_community<R: CommunityRepository>(
+    new_adapter: impl Fn() -> R,
+) {
+    let adapter = new_adapter();
+
+    save(&adapter, &community("c-1", "rust-chile")).await;
+
+    assert_eq!(find(&adapter, "rust-chile").await, None);
+}
+
+/// Cuántos hilos compiten por un mismo slug en cada ronda del caso concurrente.
+pub const CONTENDERS: usize = 8;
+
+/// Rondas del caso concurrente, cada una con su slug: una carrera que se
+/// pierde a veces se ve en alguna ronda.
+pub const ROUNDS: usize = 20;
+
+/// Slug de una ronda: solo letras y guiones (`race-a`, `race-b`…).
+fn race_slug(round: usize) -> String {
+    let letter = char::from(b'a' + u8::try_from(round % 26).expect("invariante: < 26"));
+    format!("race-{letter}")
+}
+
+fn contender_id(round: usize, contender: usize) -> String {
+    format!("c-{round}-{contender}")
+}
+
+/// Un competidor del caso concurrente: un id propio, el slug de la ronda.
+pub async fn contend_for_a_slug<R: CommunityRepository>(
+    adapter: &R,
+    round: usize,
+    contender: usize,
+) -> CommunityInsertion {
+    let contender_community = community(&contender_id(round, contender), &race_slug(round));
+    insert(adapter, &contender_community).await
+}
+
+/// En una ronda, exactamente un competidor guarda; los demás ven `SlugTaken`.
+/// Devuelve el índice del ganador.
+pub fn one_contender_wins(round: usize, outcomes: &[CommunityInsertion]) -> usize {
+    let winners: Vec<usize> = outcomes
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| **o == CommunityInsertion::Inserted)
+        .map(|(i, _)| i)
+        .collect();
+    assert_eq!(
+        winners.len(),
+        1,
+        "contrato: un solo alta gana el slug en la ronda {round}: {outcomes:?}"
+    );
+    assert_eq!(outcomes.len(), CONTENDERS);
+    winners[0]
+}
+
+/// Después de la ronda, el slug es del ganador.
+pub async fn the_slug_belongs_to_the_winner<R: CommunityRepository>(
+    adapter: &R,
+    round: usize,
+    winner: usize,
+) {
+    let found = find(adapter, &race_slug(round)).await;
+    assert_eq!(
+        found.map(|c| c.id().as_str().to_string()),
+        Some(contender_id(round, winner)),
+        "contrato: el slug de la ronda {round} es del ganador"
+    );
 }
 
 /// Genera un `#[test]` por caso del contrato de `CommunityRepository`.
 ///
 /// - `new_adapter`: expresión que construye un adaptador nuevo y vacío. Se
-///   evalúa en un módulo hijo del que invoca la macro (`use super::*`).
-/// - `run`: cómo ejecutar cada future (`block_on`, o un runtime real).
+///   evalúa en un módulo hijo del que invoca la macro (`use super::*`), y
+///   siempre dentro de un future que ejecuta `run`: un adaptador con IO real
+///   puede crear su pool ahí, en su runtime.
+/// - `run`: cómo ejecutar cada future (`block_on`, o un runtime real). El caso
+///   concurrente lo llama desde varios hilos a la vez: un adaptador con IO
+///   real le pasa una función que entra a un runtime compartido.
 ///
 /// Un caso nuevo se agrega aquí y como `async fn` arriba.
 #[macro_export]
@@ -114,8 +255,10 @@ macro_rules! community_repository_contract {
             use $crate::testing::contracts::community_repository as contract;
 
             #[test]
-            fn finds_a_saved_community_by_slug() {
-                ($run)(contract::finds_a_saved_community_by_slug(|| $new_adapter));
+            fn finds_an_inserted_community_by_slug() {
+                ($run)(contract::finds_an_inserted_community_by_slug(|| {
+                    $new_adapter
+                }));
             }
 
             #[test]
@@ -138,10 +281,70 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            fn insert_with_a_free_slug_is_inserted() {
+                ($run)(contract::insert_with_a_free_slug_is_inserted(|| {
+                    $new_adapter
+                }));
+            }
+
+            #[test]
+            fn insert_with_a_taken_slug_is_slug_taken() {
+                ($run)(contract::insert_with_a_taken_slug_is_slug_taken(|| {
+                    $new_adapter
+                }));
+            }
+
+            #[test]
+            fn insert_with_an_existing_id_is_a_fault() {
+                ($run)(contract::insert_with_an_existing_id_is_a_fault(|| {
+                    $new_adapter
+                }));
+            }
+
+            #[test]
             fn save_replaces_the_community_with_the_same_id() {
                 ($run)(contract::save_replaces_the_community_with_the_same_id(
                     || $new_adapter,
                 ));
+            }
+
+            #[test]
+            fn save_does_not_create_an_unknown_community() {
+                ($run)(contract::save_does_not_create_an_unknown_community(|| {
+                    $new_adapter
+                }));
+            }
+
+            /// PER-3: en cada ronda, altas concurrentes del mismo slug en hilos
+            /// reales, soltadas a la vez por una barrera.
+            #[test]
+            fn concurrent_inserts_of_a_slug_keep_one() {
+                let adapter = ($run)(async { $new_adapter });
+                for round in 0..contract::ROUNDS {
+                    let barrier = std::sync::Barrier::new(contract::CONTENDERS);
+                    let outcomes: Vec<_> = std::thread::scope(|scope| {
+                        let contenders: Vec<_> = (0..contract::CONTENDERS)
+                            .map(|contender| {
+                                let (adapter, barrier) = (&adapter, &barrier);
+                                scope.spawn(move || {
+                                    barrier.wait();
+                                    ($run)(contract::contend_for_a_slug(adapter, round, contender))
+                                })
+                            })
+                            .collect();
+                        contenders
+                            .into_iter()
+                            .map(|c| {
+                                c.join()
+                                    .expect("contrato: un competidor no entra en pánico")
+                            })
+                            .collect()
+                    });
+                    let winner = contract::one_contender_wins(round, &outcomes);
+                    ($run)(contract::the_slug_belongs_to_the_winner(
+                        &adapter, round, winner,
+                    ));
+                }
             }
         }
     };

@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.3.0 — 2026-12-04
+
+Plugins: `craft-backend` 1.3.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **El almacén garantiza la unicidad en la plantilla** (PER-3, ERR-3):
+  `CommunityRepository::insert` responde `CommunityInsertion::{Inserted,
+  SlugTaken}`, y `save` queda como actualización: con un id desconocido no
+  crea nada. Un id repetido en `insert` es `Fault`, como una clave primaria
+  violada. `InMemoryCommunityAdapter` y `FakeCommunityAdapter` comparan y
+  guardan bajo el mismo bloqueo.
+  `create_community` conserva la lectura previa como optimización (no
+  consulta a moderación con un slug tomado), pero el conflicto que vale es el
+  de `insert`.
+- **Batería de contrato**: toda comunidad entra por `insert`. Casos
+  `insert_with_a_free_slug_is_inserted`,
+  `insert_with_a_taken_slug_is_slug_taken`,
+  `insert_with_an_existing_id_is_a_fault`,
+  `save_does_not_create_an_unknown_community` y
+  `concurrent_inserts_of_a_slug_keep_one` (20 rondas de 8 hilos soltados por
+  una barrera; el slug queda del ganador). `new_adapter` se evalúa dentro de
+  `run`. `finds_a_saved_community_by_slug` pasa a
+  `finds_an_inserted_community_by_slug`.
+  `FakeCommunityAdapter::stale_reads()` simula la carrera en los tests del
+  handler.
+
+### Cambiado
+- El ejemplo de batería con IO real de la guía del stack usa un runtime
+  compartido de varios hilos, porque el caso concurrente llama a `run` desde
+  varios hilos a la vez.
+- Sin cambios en `tools/architecture` ni en `baseline.txt`. En un proyecto
+  adoptado, pasar del par "buscar y guardar" a `insert` es trabajo de una
+  rebanada.
+
+### Katas
+- Sonnet 5.5, intercaladas con el control `main` (las corridas cortadas por
+  el límite de uso se repitieron con la misma etiqueta):
+  - `rust-community-by-slug`: rama 3/3, $0.52 ($0.49–$0.53), 58 turnos;
+    control 3/3, $0.66 ($0.55–$0.66), 53 turnos. Los costos no se solapan:
+    la rama es más barata.
+  - `rust-rename-community`: rama 3/3, $1.01 ($0.96–$1.04), 84 turnos;
+    control 3/3, $0.84 ($0.79–$0.85), 79 turnos. Los costos no se solapan:
+    renombrar cuesta un 20 % más con `save` solo de actualización y la
+    batería más larga. La causa no está aislada.
+
 ## 1.2.0 — 2026-12-04
 
 Plugins: `craft-backend` 1.2.0, `craft-web` 1.0.0-rc.1 (sin cambios).

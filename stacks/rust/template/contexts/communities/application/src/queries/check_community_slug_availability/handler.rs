@@ -67,7 +67,7 @@ mod tests {
             true,
         )
         .take_events();
-        block_on(repository.save(&community)).expect("invariante: fake sano");
+        block_on(repository.insert(&community)).expect("invariante: fake sano");
     }
 
     #[test]

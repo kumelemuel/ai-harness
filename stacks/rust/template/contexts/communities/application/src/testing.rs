@@ -7,7 +7,9 @@
 //! contrato (`contracts`) que los adaptadores reales. Disponibles para los
 //! tests de este crate y, con la feature `testing`, para los de otras capas.
 
-use crate::ports::outbound::dtos::{ModerationError, ModerationVerdict, ReviewContentRequest};
+use crate::ports::outbound::dtos::{
+    CommunityInsertion, ModerationError, ModerationVerdict, ReviewContentRequest,
+};
 use crate::ports::outbound::{
     CommunityEventPublisher, CommunityHistoryRepository, CommunityRepository, ModerationGateway,
 };
@@ -41,6 +43,7 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommunityOperation {
     FindBySlug,
+    Insert,
     Save,
 }
 
@@ -48,12 +51,14 @@ pub enum CommunityOperation {
 ///
 /// `failing()` hace fallar todas las operaciones. Para que un handler llegue a
 /// una llamada posterior a la primera y falle esa, `failing_on(op)`: las demás
-/// siguen el contrato (buscan lo guardado, `save` guarda).
+/// siguen el contrato (buscan lo guardado, `insert` da de alta).
 pub struct FakeCommunityAdapter {
     communities: Mutex<Vec<Community>>,
     /// `failing()`: todas, también las que se agreguen al puerto.
     failing_all: bool,
     failing: Vec<CommunityOperation>,
+    /// `stale_reads()`: `find_by_slug` no ve lo guardado.
+    stale_reads: bool,
 }
 
 impl FakeCommunityAdapter {
@@ -62,6 +67,7 @@ impl FakeCommunityAdapter {
             communities: Mutex::new(Vec::new()),
             failing_all: false,
             failing: Vec::new(),
+            stale_reads: false,
         }
     }
 
@@ -77,6 +83,14 @@ impl FakeCommunityAdapter {
     /// Además, `operation` responde un `Fault` (árbol B).
     pub fn failing_on(mut self, operation: CommunityOperation) -> Self {
         self.failing.push(operation);
+        self
+    }
+
+    /// `find_by_slug` responde `None` aunque el slug esté guardado: simula
+    /// otra alta que gana el slug entre la lectura y la escritura (PER-3).
+    /// `insert` sigue el contrato.
+    pub fn stale_reads(mut self) -> Self {
+        self.stale_reads = true;
         self
     }
 
@@ -100,22 +114,45 @@ impl CommunityRepository for FakeCommunityAdapter {
         &'a self,
         slug: &'a CommunitySlug,
     ) -> BoxFuture<'a, Result<Option<Community>, Fault>> {
-        let result = self
-            .outage(CommunityOperation::FindBySlug)
-            .map(|()| self.saved().into_iter().find(|c| c.slug() == slug));
+        let result = self.outage(CommunityOperation::FindBySlug).map(|()| {
+            let found = self.saved().into_iter().find(|c| c.slug() == slug);
+            found.filter(|_| !self.stale_reads)
+        });
         Box::pin(ready(result))
     }
 
+    fn insert<'a>(
+        &'a self,
+        community: &'a Community,
+    ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>> {
+        let result = self.outage(CommunityOperation::Insert).and_then(|()| {
+            // Comparar y guardar bajo el mismo bloqueo: atómico (PER-3).
+            let mut communities = self
+                .communities
+                .lock()
+                .expect("invariante: fake sin envenenar");
+            if communities.iter().any(|c| c.id() == community.id()) {
+                return Err(Fault::new("fake repository: id repetido"));
+            }
+            if communities.iter().any(|c| c.slug() == community.slug()) {
+                return Ok(CommunityInsertion::SlugTaken);
+            }
+            communities.push(community.clone());
+            Ok(CommunityInsertion::Inserted)
+        });
+        Box::pin(ready(result))
+    }
+
+    /// Actualiza la comunidad con el mismo id; con uno desconocido no crea
+    /// nada (contrato).
     fn save<'a>(&'a self, community: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
         let result = self.outage(CommunityOperation::Save).map(|()| {
             let mut communities = self
                 .communities
                 .lock()
                 .expect("invariante: fake sin envenenar");
-            // Mismo id: reemplaza, como cualquier repositorio (contrato).
-            match communities.iter_mut().find(|c| c.id() == community.id()) {
-                Some(existing) => *existing = community.clone(),
-                None => communities.push(community.clone()),
+            if let Some(existing) = communities.iter_mut().find(|c| c.id() == community.id()) {
+                *existing = community.clone();
             }
         });
         Box::pin(ready(result))

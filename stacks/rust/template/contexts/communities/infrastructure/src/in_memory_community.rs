@@ -1,4 +1,5 @@
 use communities_application::ports::outbound::CommunityRepository;
+use communities_application::ports::outbound::dtos::CommunityInsertion;
 use communities_domain::Community;
 use communities_domain::value_objects::{CommunityId, CommunitySlug};
 use kernel::{BoxFuture, Fault};
@@ -32,9 +33,33 @@ impl CommunityRepository for InMemoryCommunityAdapter {
         Box::pin(ready(result))
     }
 
+    fn insert<'a>(
+        &'a self,
+        community: &'a Community,
+    ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>> {
+        // Comparar y guardar bajo el mismo bloqueo: atómico, como el índice
+        // único de un almacén real (PER-3). Un id repetido es el generador
+        // roto, como una clave primaria violada: árbol B.
+        let result = self.store().and_then(|mut store| {
+            if store.contains_key(community.id()) {
+                return Err(Fault::new("community id already exists"));
+            }
+            if store.values().any(|c| c.slug() == community.slug()) {
+                return Ok(CommunityInsertion::SlugTaken);
+            }
+            store.insert(community.id().clone(), community.clone());
+            Ok(CommunityInsertion::Inserted)
+        });
+        Box::pin(ready(result))
+    }
+
+    /// Actualiza la comunidad con el mismo id; con uno desconocido no crea
+    /// nada: el alta es `insert`.
     fn save<'a>(&'a self, community: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
         let result = self.store().map(|mut store| {
-            store.insert(community.id().clone(), community.clone());
+            if let Some(existing) = store.get_mut(community.id()) {
+                *existing = community.clone();
+            }
         });
         Box::pin(ready(result))
     }

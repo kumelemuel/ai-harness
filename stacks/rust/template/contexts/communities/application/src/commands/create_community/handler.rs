@@ -4,7 +4,9 @@ use super::{
 };
 use crate::errors::{Conflict, ContentRejected, DependencyUnavailable, Validation};
 use crate::ports::inbound::CreateCommunityUseCase;
-use crate::ports::outbound::dtos::{ModerationError, ModerationVerdict, ReviewContentRequest};
+use crate::ports::outbound::dtos::{
+    CommunityInsertion, ModerationError, ModerationVerdict, ReviewContentRequest,
+};
 use crate::ports::outbound::{CommunityEventPublisher, CommunityRepository, ModerationGateway};
 use communities_domain::Community;
 use communities_domain::value_objects::{CommunityId, CommunityName, CommunitySlug, OwnerId};
@@ -13,8 +15,10 @@ use std::sync::Arc;
 
 /// Orquesta (HEX-7): lee el input, carga, invoca al dominio, persiste y mapea.
 ///
-/// Orden: value objects, conflicto de slug, moderación, guardado y publicación.
+/// Orden: value objects, conflicto de slug, moderación, alta y publicación.
 /// La moderación es un tercero (lenta, falible): va después de lo local y barato.
+/// La lectura del slug antes de moderar es una optimización (falla rápido y no
+/// consulta al tercero); la garantía es la respuesta de `insert` (PER-3).
 /// Los eventos se publican después de guardar, y solo si se guardó; con un
 /// `UnitOfWork`, las dos cosas van en la misma transacción.
 pub struct CreateCommunityHandler {
@@ -58,7 +62,8 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
             })?;
 
             // `find_*` devuelve Option; el caso de uso decide que existir es un
-            // conflicto (ERR-1). `?` propaga el `Fault` como árbol B.
+            // conflicto (ERR-1). `?` propaga el `Fault` como árbol B. Solo es
+            // una optimización: otra alta puede ganar el slug antes de `insert`.
             if self.communities.find_by_slug(&slug).await?.is_some() {
                 return Err(Failure::expected(Conflict {
                     resource: CreateCommunityResource::Community,
@@ -90,7 +95,7 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
             }
 
             // El agregado registra `Created`; se guarda sin eventos pendientes
-            // (no se persisten) y se publican después del guardado.
+            // (no se persisten) y se publican después del alta, solo si ganó.
             let (community, events) = Community::create(
                 CommunityId::new(self.ids.next_id()),
                 OwnerId::new(command.owner_id),
@@ -100,7 +105,15 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
             )
             .take_events();
 
-            self.communities.save(&community).await?;
+            // El almacén responde si el slug ya era de otra (PER-3, ERR-3).
+            match self.communities.insert(&community).await? {
+                CommunityInsertion::Inserted => {}
+                CommunityInsertion::SlugTaken => {
+                    return Err(Failure::expected(Conflict {
+                        resource: CreateCommunityResource::Community,
+                    }));
+                }
+            }
             self.events.publish(&events).await?;
 
             Ok(CreateCommunityResponse::from(&community))
@@ -202,7 +215,7 @@ mod tests {
             &events,
         );
         let failing = publishing(
-            &Arc::new(FakeCommunityAdapter::empty().failing_on(CommunityOperation::Save)),
+            &Arc::new(FakeCommunityAdapter::empty().failing_on(CommunityOperation::Insert)),
             &Arc::new(FakeModerationAdapter::approving()),
             &events,
         );
@@ -269,12 +282,12 @@ mod tests {
     }
 
     /// Una prueba de falla por cada llamada a un puerto que puede fallar
-    /// (TDD-2): `failing()` corta en `find_by_slug`, y `save` necesita que
+    /// (TDD-2): `failing()` corta en `find_by_slug`, e `insert` necesita que
     /// la búsqueda cumpla el contrato.
     #[test]
-    fn fails_with_unexpected_when_save_fails() {
+    fn fails_with_unexpected_when_insert_fails() {
         let repository =
-            Arc::new(FakeCommunityAdapter::empty().failing_on(CommunityOperation::Save));
+            Arc::new(FakeCommunityAdapter::empty().failing_on(CommunityOperation::Insert));
         let events = Arc::new(SpyCommunityEventAdapter::default());
         let handler = publishing(
             &repository,
@@ -375,6 +388,36 @@ mod tests {
             "{result:?}"
         );
         assert!(repository.saved().is_empty());
+    }
+
+    /// PER-3: la lectura previa es una optimización, no la garantía. Si otra
+    /// alta gana el slug entre la lectura y la escritura, `insert` lo responde
+    /// y el caso de uso lo trata como conflicto, sin publicar nada.
+    #[test]
+    fn a_slug_taken_between_the_read_and_the_insert_is_a_conflict() {
+        let repository = Arc::new(FakeCommunityAdapter::empty().stale_reads());
+        let events = Arc::new(SpyCommunityEventAdapter::default());
+        let with_id = |id: &'static str| {
+            CreateCommunityHandler::new(
+                repository.clone(),
+                Arc::new(FakeModerationAdapter::approving()),
+                Arc::new(FixedIdGeneratorAdapter(id)),
+                events.clone(),
+            )
+        };
+        block_on(with_id("c-1").execute(command("rust-chile", "Rust Chile"))).unwrap();
+
+        let result = block_on(with_id("c-2").execute(command("rust-chile", "Otra")));
+
+        assert!(
+            matches!(
+                result,
+                Err(Failure::Expected(CreateCommunityError::Conflict(_)))
+            ),
+            "{result:?}"
+        );
+        assert_eq!(repository.saved().len(), 1);
+        assert_eq!(events.published().len(), 1, "solo publica el alta que ganó");
     }
 
     /// Lo local y barato va antes: con un input inválido o un slug tomado no se
