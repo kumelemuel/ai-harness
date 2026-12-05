@@ -72,7 +72,7 @@ index deecf80..5496168 100644
 +    }
 +}
 diff --git a/contexts/communities/application/src/commands/create_community/handler.rs b/contexts/communities/application/src/commands/create_community/handler.rs
-index c03b094..6d07f9c 100644
+index 62a2e6a..f5d576e 100644
 --- a/contexts/communities/application/src/commands/create_community/handler.rs
 +++ b/contexts/communities/application/src/commands/create_community/handler.rs
 @@ -2,7 +2,7 @@ use super::{
@@ -82,9 +82,9 @@ index c03b094..6d07f9c 100644
 -use crate::errors::{Conflict, ContentRejected, DependencyUnavailable, Validation};
 +use crate::errors::{Conflict, ContentRejected, DependencyUnavailable, Reserved, Validation};
  use crate::ports::inbound::CreateCommunityUseCase;
- use crate::ports::outbound::dtos::{ModerationError, ModerationVerdict, ReviewContentRequest};
- use crate::ports::outbound::{CommunityEventPublisher, CommunityRepository, ModerationGateway};
-@@ -57,6 +57,14 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
+ use crate::ports::outbound::dtos::{
+     CommunityInsertion, ModerationError, ModerationVerdict, ReviewContentRequest,
+@@ -61,6 +61,14 @@ impl CreateCommunityUseCase for CreateCommunityHandler {
                  })
              })?;
  
@@ -97,8 +97,8 @@ index c03b094..6d07f9c 100644
 +            }
 +
              // `find_*` devuelve Option; el caso de uso decide que existir es un
-             // conflicto (ERR-1). `?` propaga el `Fault` como árbol B.
-             if self.communities.find_by_slug(&slug).await?.is_some() {
+             // conflicto (ERR-1). `?` propaga el `Fault` como árbol B. Solo es
+             // una optimización: otra alta puede ganar el slug antes de `insert`.
 diff --git a/contexts/communities/application/src/errors.rs b/contexts/communities/application/src/errors.rs
 index b1d9ca4..d55eed7 100644
 --- a/contexts/communities/application/src/errors.rs
