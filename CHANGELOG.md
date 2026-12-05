@@ -34,6 +34,17 @@ Plugins: `craft-backend` 1.3.0, `craft-web` 1.0.0-rc.1 (sin cambios).
   adoptado, pasar del par "buscar y guardar" a `insert` es trabajo de una
   rebanada.
 
+### Katas
+- Sonnet 5.5, intercaladas con el control `main` (las corridas cortadas por
+  el límite de uso se repitieron con la misma etiqueta):
+  - `rust-community-by-slug`: rama 3/3, $0.52 ($0.49–$0.53), 58 turnos;
+    control 3/3, $0.66 ($0.55–$0.66), 53 turnos. Los costos no se solapan:
+    la rama es más barata.
+  - `rust-rename-community`: rama 3/3, $1.01 ($0.96–$1.04), 84 turnos;
+    control 3/3, $0.84 ($0.79–$0.85), 79 turnos. Los costos no se solapan:
+    renombrar cuesta un 20 % más con `save` solo de actualización y la
+    batería más larga. La causa no está aislada.
+
 ## 1.2.0 — 2026-12-04
 
 Plugins: `craft-backend` 1.2.0, `craft-web` 1.0.0-rc.1 (sin cambios).
