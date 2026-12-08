@@ -8,7 +8,8 @@ dice cómo se hace un cambio. La estructura y la publicación están en el
 
 ## Procedimiento de un cambio
 
-1. **Rama.** Nunca se trabaja en `main`. Commit en la rama; merge y push solo
+1. **Rama.** Nunca se trabaja en `main`. Pre-push:
+   `git config core.hooksPath scripts/hooks`. Commit en la rama; merge y push solo
    cuando el usuario lo pide.
 2. **Rojo primero.** Toda regla nueva del verificador, de un hook o de un test
    de arquitectura empieza con su test fallando: un fixture en
@@ -30,7 +31,8 @@ dice cómo se hace un cambio. La estructura y la publicación están en el
 5. **Versión (semver).** Cada merge a `main` que cambie el contenido de un plugin
    sube su `version` en `plugin.json`: un patch para una corrección, un minor
    para una regla o una skill nueva. El contenido incluye lo que alcanza por
-   symlink (`core/principles/`, `stacks/*/`).
+   symlink (`core/principles/`, `stacks/*/`). Tag solo con
+   `python3 scripts/release.py <PR>`.
 6. **CHANGELOG** en el formato de abajo.
 
 ## Katas
