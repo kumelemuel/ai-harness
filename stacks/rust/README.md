@@ -302,7 +302,8 @@ adaptador o doble la corre (`tests/contracts.rs::tdd_2_*`). Cada caso
 es una `pub async fn {caso}<R: Puerto>(new_adapter: impl Fn() -> R)`; la de un puerto que
 puede tener un adaptador con IO real recibe una fábrica asíncrona
 (`new_adapter: impl Fn() -> F`, con `F: Future<Output = R>`), como
-`community_repository_contract!`, así que su `new_adapter` puede esperar. La macro
+`community_repository_contract!` y `community_history_repository_contract!`, así que su
+`new_adapter` puede esperar y acepta `attributes`. La macro
 `{puerto}_contract!` (exportada en la raíz del crate) genera un `#[test]` por caso, dentro de
 un módulo `{puerto}_contract`:
 
@@ -319,7 +320,7 @@ communities_application::community_repository_contract! {
     run: block_on,
 }
 
-// infrastructure-postgres/src/postgres_community.rs: un adaptador con IO real.
+// infrastructure-postgres/tests/contract.rs: el `run` de un adaptador con IO real.
 // `run` se llama desde varios hilos a la vez (el caso concurrente): entra a un
 // runtime compartido de varios hilos, el mismo en el que vive el pool.
 fn on_runtime<F: std::future::Future>(future: F) -> F::Output {
@@ -333,12 +334,10 @@ fn on_runtime<F: std::future::Future>(future: F) -> F::Output {
         })
         .block_on(future)
 }
-
-communities_application::community_repository_contract! {
-    new_adapter: PostgresCommunityAdapter::new(pool()),
-    run: on_runtime,
-}
 ```
+
+La invocación de un adaptador contra una base real (fábrica asíncrona, una base por caso,
+`attributes: [ignore = …]`) está en «Persistencia», «Pruebas contra la base real».
 
 **Unicidad (PER-3).** Un puerto con una clave única separa el alta de la
 actualización. El alta (`insert`) responde un DTO por concepto
@@ -516,7 +515,8 @@ del driver: el crate de la tecnología expone cómo conectarse.
 
 ```rust
 // apps/server/src/config.rs: obligatoria y sin valor por defecto, como JWT_SECRET,
-// para que producción no termine en memoria sin que nadie lo note.
+// para que producción no termine en memoria sin que nadie lo note. Sin `Debug`: la URL
+// lleva la credencial de la base (ERR-4); sus tests afirman con `matches!`.
 pub enum Store {
     Memory,
     Postgres { url: String },
@@ -530,10 +530,14 @@ let repository: Arc<dyn CommunityRepository> = match &config.communities_store {
 };
 ```
 
-`PostgresCommunityAdapter::connect` abre el pool y corre las migraciones pendientes; un error
-de arranque lo informa `main` y el proceso termina (no hay `FaultReporter` todavía). Una
-variable por contexto: dos contextos pueden usar bases distintas, o la misma base con
-esquemas separados, sin que el código lo note.
+`PostgresCommunityAdapter::connect` abre el pool y corre las migraciones pendientes. Un error
+de arranque no es una falla de una petición: `main` lo informa por `stderr` y termina, como un
+`ConfigError` (`FaultReporter` es del manejador global del árbol B). Una variable por
+contexto: dos contextos pueden usar bases distintas, o la misma base con un esquema cada uno.
+Con un esquema por contexto, cada URL fija su `search_path`
+(`…?options=-c%20search_path%3Dcommunities`) y el esquema existe antes de migrar: si no,
+`sqlx::migrate!` crea su tabla `_sqlx_migrations` en `public`, compartida, y el migrador del
+segundo contexto falla al ver versiones que no conoce.
 
 ### Pruebas contra la base real
 
@@ -594,12 +598,16 @@ communities_application::community_repository_contract! {
   `IndexOptions::builder().unique(true).name("communities_slug_key")`) dentro de
   `MongoCommunityAdapter::connect`. Sin el índice no hay garantía: la batería lo detecta.
 - **Unicidad (PER-3).** El error de clave duplicada (código `11000`) del índice del slug es
-  `SlugTaken`; el de `_id`, `Fault`.
+  `SlugTaken`; el de `_id`, `Fault`. El código solo no los distingue: el adaptador mira qué
+  índice chocó (su nombre, que el servidor incluye en el mensaje del error de escritura, o
+  `keyPattern` si viene), y la batería lo fija con `insert_with_a_taken_slug_is_slug_taken`
+  e `insert_with_an_existing_id_is_a_fault`. "11000 ⇒ `SlugTaken`" rompe el segundo.
 - **Documentos** con un struct privado `serde` (`CommunityDocument`, `_id` = el id del
   agregado), nunca el agregado serializado: el dominio no conoce `serde` (HEX-2).
 - **Replica set de un nodo** solo si hay transacciones de varios documentos (un
-  `UnitOfWork`): en producción y en el contenedor de prueba (`--replSet rs0` y
-  `rs.initiate()` al levantarlo). Sin transacciones, un nodo suelto basta.
+  `UnitOfWork`) o una outbox leída con change streams: en producción y en el contenedor de
+  prueba (`--replSet rs0` y `rs.initiate()` al levantarlo, con `directConnection=true` en la
+  URL o un host alcanzable en la configuración del set). Sin eso, un nodo suelto basta.
 
 ### Consultas entre contextos: puentes (PER-2)
 
@@ -637,9 +645,11 @@ impl OwnerProfileClient for InProcessOwnerProfileAdapter {
 }
 ```
 
-- El puente solo ve el contrato del caso de uso del proveedor (`UseCase`, `Query`,
-  `Response`, `Error`), nunca su dominio, sus puertos salientes ni su infraestructura
-  (`hex_1_*`, `per_2_*`). Ningún contexto depende del otro.
+- Del proveedor, el puente solo usa el contrato del caso de uso (`UseCase`, `Query`,
+  `Response`, `Error`). Que no dependa de su dominio ni de su infraestructura lo verifican
+  `hex_1_*` y `per_2_*` (dependencias de crate); que no use sus puertos salientes ni su
+  `Handler`, que sí están en el `application` que declara, está pendiente de test (lo revisa
+  `architecture-reviewer`). Ningún contexto depende del otro.
 - Corre la batería del puerto `Client` del consumidor con un doble del caso de uso del
   proveedor (`StubGetAccountProfileUseCase` de `iam_application::testing`).
 - El composition root lo cablea: `bridges/*` entra en `members` con el primer puente.
@@ -653,9 +663,12 @@ Solo como guía: se implementa con el primer flujo que lo necesite (la decisión
 `core/principles/persistence.md`, dónde vive el contrato del evento de integración, se
 cierra entonces).
 
-- El contexto que emite guarda el agregado y el evento en **la misma transacción**, en una
-  tabla `outbox` de **su** base (con `UnitOfWork`). Un relay publica lo pendiente y lo
-  marca enviado: entrega al menos una vez.
+- El handler sigue como hoy (HEX-7): guarda el agregado sin eventos y publica por
+  `{Concepto}EventPublisher`. Lo que cambia es el adaptador del publicador: uno de outbox
+  (`PostgresOutboxCommunityEventAdapter`, por ejemplo) escribe la fila en la tabla
+  `outbox` de **su** base dentro del mismo `UnitOfWork` que el guardado. El `Repository`
+  nunca persiste eventos. Un relay publica lo pendiente y lo marca enviado: entrega al
+  menos una vez.
 - Con varias bases, cada contexto tiene su outbox en la suya; nunca una outbox compartida.
 - El consumidor es **idempotente**: registra el id del evento en su propia base
   (`processed_events`, clave primaria) en la misma transacción que su efecto, y un evento

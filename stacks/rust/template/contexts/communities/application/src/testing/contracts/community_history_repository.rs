@@ -6,6 +6,7 @@
 use crate::ports::outbound::CommunityHistoryRepository;
 use communities_domain::CommunityEvent;
 use communities_domain::value_objects::{CommunityId, CommunityName, OwnerId};
+use std::future::Future;
 
 fn id(value: &str) -> CommunityId {
     CommunityId::new(value.into())
@@ -44,10 +45,13 @@ async fn history(
 }
 
 /// El historial conserva el orden en que se agregaron los eventos.
-pub async fn keeps_appended_events_in_order<R: CommunityHistoryRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn keeps_appended_events_in_order<
+    R: CommunityHistoryRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
 
     append(&adapter, &created("c-1")).await;
     append(&adapter, &renamed("c-1")).await;
@@ -59,17 +63,22 @@ pub async fn keeps_appended_events_in_order<R: CommunityHistoryRepository>(
 }
 
 /// Una comunidad sin eventos tiene el historial vacío, no un error.
-pub async fn unknown_community_has_an_empty_history<R: CommunityHistoryRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn unknown_community_has_an_empty_history<
+    R: CommunityHistoryRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
 
     assert!(history(&adapter, "c-1").await.is_empty());
 }
 
 /// Cada comunidad ve solo sus eventos.
-pub async fn history_is_per_community<R: CommunityHistoryRepository>(new_adapter: impl Fn() -> R) {
-    let adapter = new_adapter();
+pub async fn history_is_per_community<R: CommunityHistoryRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
+) {
+    let adapter = new_adapter().await;
 
     append(&adapter, &created("c-1")).await;
     append(&adapter, &created("c-2")).await;
@@ -78,29 +87,45 @@ pub async fn history_is_per_community<R: CommunityHistoryRepository>(new_adapter
 }
 
 /// Genera un `#[test]` por caso del contrato de `CommunityHistoryRepository`.
+///
+/// Mismos parámetros que `community_repository_contract!`: `new_adapter` se
+/// evalúa dentro de un future (puede esperar) y `attributes` (opcional) se
+/// aplica a cada test.
 #[macro_export]
 macro_rules! community_history_repository_contract {
     (new_adapter: $new_adapter:expr, run: $run:expr $(,)?) => {
+        $crate::community_history_repository_contract! {
+            new_adapter: $new_adapter,
+            run: $run,
+            attributes: [],
+        }
+    };
+    (
+        new_adapter: $new_adapter:expr,
+        run: $run:expr,
+        attributes: [$($attribute:meta),* $(,)?] $(,)?
+    ) => {
         mod community_history_repository_contract {
             #[allow(unused_imports)]
             use super::*;
             use $crate::testing::contracts::community_history_repository as contract;
 
             #[test]
+            $(#[$attribute])*
             fn keeps_appended_events_in_order() {
-                ($run)(contract::keeps_appended_events_in_order(|| $new_adapter));
+                ($run)(contract::keeps_appended_events_in_order(|| async { $new_adapter }));
             }
 
             #[test]
+            $(#[$attribute])*
             fn unknown_community_has_an_empty_history() {
-                ($run)(contract::unknown_community_has_an_empty_history(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::unknown_community_has_an_empty_history(|| async { $new_adapter }));
             }
 
             #[test]
+            $(#[$attribute])*
             fn history_is_per_community() {
-                ($run)(contract::history_is_per_community(|| $new_adapter));
+                ($run)(contract::history_is_per_community(|| async { $new_adapter }));
             }
         }
     };

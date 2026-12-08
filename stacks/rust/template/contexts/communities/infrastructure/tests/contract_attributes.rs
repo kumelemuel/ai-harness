@@ -17,3 +17,28 @@ communities_application::community_repository_contract! {
     run: block_on,
     attributes: [ignore = "ejemplo: una batería con IO real corre con --ignored"],
 }
+
+/// Los atributos se aplican a cada test generado: con un doble que siempre
+/// falla, `should_panic` hace pasar los casos que sin él fallarían. Si la
+/// macro dejara de aplicarlos, estos tests fallarían.
+mod attributes_reach_every_test {
+    use communities_application::testing::{FakeCommunityAdapter, block_on};
+
+    communities_application::community_repository_contract! {
+        new_adapter: FakeCommunityAdapter::failing(),
+        run: block_on,
+        attributes: [should_panic],
+    }
+}
+
+/// La batería del historial, otro `Repository`, acepta lo mismo.
+mod history {
+    use communities_application::testing::block_on;
+    use communities_infrastructure::InMemoryCommunityHistoryAdapter;
+
+    communities_application::community_history_repository_contract! {
+        new_adapter: std::future::ready(InMemoryCommunityHistoryAdapter::default()).await,
+        run: block_on,
+        attributes: [ignore = "ejemplo: una batería con IO real corre con --ignored"],
+    }
+}
