@@ -29,7 +29,6 @@ from collections.abc import Callable
 
 OK_CONCLUSIONS = {"success", "skipped", "neutral"}
 VERSION_HEADING = re.compile(r"^##\s+(\d+\.\d+\.\d+(?:[-.][\w.]+)?)\s+—\s+\d{4}-\d{2}-\d{2}\s*$")
-PLUGINS_LINE = re.compile(r"^Plugins:\s*(.*)$")
 
 
 class CommandFailed(Exception):
@@ -62,9 +61,9 @@ def version_of(changelog: str) -> tuple[str, str]:
     if not match:
         raise Stop(f"la primera sección del CHANGELOG está sin versión: {heading!r}")
     section = changelog.split(heading, 1)[1].split("\n## ", 1)[0]
-    plugins = next(
-        (m.group(1) for m in map(PLUGINS_LINE.match, section.splitlines()) if m), ""
-    )
+    # El párrafo de `Plugins:` puede ocupar varios renglones: hasta la línea vacía.
+    paragraph = next((p for p in section.split("\n\n") if p.strip().startswith("Plugins:")), "")
+    plugins = " ".join(paragraph.split()).removeprefix("Plugins:").strip()
     return match.group(1), plugins.replace("`", "")
 
 
