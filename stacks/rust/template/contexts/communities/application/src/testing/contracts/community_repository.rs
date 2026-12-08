@@ -11,6 +11,7 @@ use crate::ports::outbound::CommunityRepository;
 use crate::ports::outbound::dtos::CommunityInsertion;
 use communities_domain::Community;
 use communities_domain::value_objects::{CommunityId, CommunityName, CommunitySlug, OwnerId};
+use std::future::Future;
 
 fn slug(value: &str) -> CommunitySlug {
     CommunitySlug::new(value.into()).expect("invariante: slug de prueba válido")
@@ -57,10 +58,10 @@ async fn find(adapter: &impl CommunityRepository, value: &str) -> Option<Communi
 }
 
 /// Lo que se da de alta se encuentra por su slug, igual a como se guardó.
-pub async fn finds_an_inserted_community_by_slug<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn finds_an_inserted_community_by_slug<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     let first = community("c-1", "rust-chile");
     insert(&adapter, &first).await;
 
@@ -68,19 +69,19 @@ pub async fn finds_an_inserted_community_by_slug<R: CommunityRepository>(
 }
 
 /// "No existe" no es un error: `find_by_slug` devuelve `None` (ERR-1).
-pub async fn unknown_slug_is_none_not_an_error<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn unknown_slug_is_none_not_an_error<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
 
     assert_eq!(find(&adapter, "rust-chile").await, None);
 }
 
 /// El slug se compara entero: ni prefijo ni extensión de uno guardado.
-pub async fn find_by_slug_matches_the_whole_slug<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn find_by_slug_matches_the_whole_slug<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     insert(&adapter, &community("c-1", "rust-chile")).await;
 
     assert_eq!(find(&adapter, "rust").await, None);
@@ -88,10 +89,10 @@ pub async fn find_by_slug_matches_the_whole_slug<R: CommunityRepository>(
 }
 
 /// Con varias comunidades, cada slug encuentra la suya.
-pub async fn finds_each_community_by_its_own_slug<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn finds_each_community_by_its_own_slug<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     let chile = community("c-1", "rust-chile");
     let peru = community("c-2", "rust-peru");
     insert(&adapter, &chile).await;
@@ -102,10 +103,10 @@ pub async fn finds_each_community_by_its_own_slug<R: CommunityRepository>(
 }
 
 /// Un alta con un slug libre responde `Inserted`.
-pub async fn insert_with_a_free_slug_is_inserted<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn insert_with_a_free_slug_is_inserted<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
 
     assert_eq!(
         insert(&adapter, &community("c-1", "rust-chile")).await,
@@ -115,10 +116,13 @@ pub async fn insert_with_a_free_slug_is_inserted<R: CommunityRepository>(
 
 /// Un alta con un slug ocupado responde `SlugTaken` y no guarda nada: la
 /// comunidad que ya tenía el slug sigue intacta.
-pub async fn insert_with_a_taken_slug_is_slug_taken<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn insert_with_a_taken_slug_is_slug_taken<
+    R: CommunityRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     let first = community("c-1", "rust-chile");
     insert(&adapter, &first).await;
 
@@ -133,10 +137,13 @@ pub async fn insert_with_a_taken_slug_is_slug_taken<R: CommunityRepository>(
 
 /// Un id repetido no es una respuesta del almacén: es el generador de ids
 /// roto, como una clave primaria violada. Es `Fault` y no reemplaza nada.
-pub async fn insert_with_an_existing_id_is_a_fault<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn insert_with_an_existing_id_is_a_fault<
+    R: CommunityRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     let first = community("c-1", "rust-chile");
     insert(&adapter, &first).await;
 
@@ -152,10 +159,13 @@ pub async fn insert_with_an_existing_id_is_a_fault<R: CommunityRepository>(
 
 /// `save` actualiza la comunidad con el mismo id: no la duplica ni deja
 /// visible el estado anterior. El slug no cambia en una actualización.
-pub async fn save_replaces_the_community_with_the_same_id<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn save_replaces_the_community_with_the_same_id<
+    R: CommunityRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
     insert(&adapter, &named("c-1", "rust-chile", "Rust Chile")).await;
     let renamed = named("c-1", "rust-chile", "Rust en Chile");
 
@@ -166,10 +176,13 @@ pub async fn save_replaces_the_community_with_the_same_id<R: CommunityRepository
 
 /// `save` no es un alta: con un id desconocido no crea nada (el alta, con su
 /// unicidad, es `insert`).
-pub async fn save_does_not_create_an_unknown_community<R: CommunityRepository>(
-    new_adapter: impl Fn() -> R,
+pub async fn save_does_not_create_an_unknown_community<
+    R: CommunityRepository,
+    F: Future<Output = R>,
+>(
+    new_adapter: impl Fn() -> F,
 ) {
-    let adapter = new_adapter();
+    let adapter = new_adapter().await;
 
     save(&adapter, &community("c-1", "rust-chile")).await;
 
@@ -239,8 +252,8 @@ pub async fn the_slug_belongs_to_the_winner<R: CommunityRepository>(
 ///
 /// - `new_adapter`: expresión que construye un adaptador nuevo y vacío. Se
 ///   evalúa en un módulo hijo del que invoca la macro (`use super::*`), y
-///   siempre dentro de un future que ejecuta `run`: un adaptador con IO real
-///   puede crear su pool ahí, en su runtime.
+///   siempre dentro de un future que ejecuta `run`: puede esperar (`.await`),
+///   y un adaptador con IO real crea ahí su pool, en su runtime.
 /// - `attributes` (opcional): atributos para cada test generado. Una batería
 ///   contra una base en un contenedor lleva `attributes: [ignore = "…"]` y
 ///   corre con `-- --ignored` (README del stack, «Persistencia»).
@@ -271,71 +284,57 @@ macro_rules! community_repository_contract {
             #[test]
             $(#[$attribute])*
             fn finds_an_inserted_community_by_slug() {
-                ($run)(contract::finds_an_inserted_community_by_slug(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::finds_an_inserted_community_by_slug(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn unknown_slug_is_none_not_an_error() {
-                ($run)(contract::unknown_slug_is_none_not_an_error(|| $new_adapter));
+                ($run)(contract::unknown_slug_is_none_not_an_error(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn find_by_slug_matches_the_whole_slug() {
-                ($run)(contract::find_by_slug_matches_the_whole_slug(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::find_by_slug_matches_the_whole_slug(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn finds_each_community_by_its_own_slug() {
-                ($run)(contract::finds_each_community_by_its_own_slug(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::finds_each_community_by_its_own_slug(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn insert_with_a_free_slug_is_inserted() {
-                ($run)(contract::insert_with_a_free_slug_is_inserted(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::insert_with_a_free_slug_is_inserted(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn insert_with_a_taken_slug_is_slug_taken() {
-                ($run)(contract::insert_with_a_taken_slug_is_slug_taken(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::insert_with_a_taken_slug_is_slug_taken(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn insert_with_an_existing_id_is_a_fault() {
-                ($run)(contract::insert_with_an_existing_id_is_a_fault(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::insert_with_an_existing_id_is_a_fault(|| async { $new_adapter }));
             }
 
             #[test]
             $(#[$attribute])*
             fn save_replaces_the_community_with_the_same_id() {
                 ($run)(contract::save_replaces_the_community_with_the_same_id(
-                    || $new_adapter,
+                    || async { $new_adapter },
                 ));
             }
 
             #[test]
             $(#[$attribute])*
             fn save_does_not_create_an_unknown_community() {
-                ($run)(contract::save_does_not_create_an_unknown_community(|| {
-                    $new_adapter
-                }));
+                ($run)(contract::save_does_not_create_an_unknown_community(|| async { $new_adapter }));
             }
 
             /// PER-3: en cada ronda, altas concurrentes del mismo slug en hilos

@@ -11,7 +11,9 @@ use communities_application::testing::block_on;
 use communities_infrastructure::InMemoryCommunityAdapter;
 
 communities_application::community_repository_contract! {
-    new_adapter: InMemoryCommunityAdapter::default(),
+    // `new_adapter` se evalúa dentro de un future: puede esperar (crear un pool,
+    // preparar una base) antes de devolver el adaptador.
+    new_adapter: std::future::ready(InMemoryCommunityAdapter::default()).await,
     run: block_on,
     attributes: [ignore = "ejemplo: una batería con IO real corre con --ignored"],
 }

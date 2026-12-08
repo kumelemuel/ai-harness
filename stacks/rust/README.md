@@ -299,7 +299,10 @@ no se convierte en `Fault`.
 
 Cada puerto saliente tiene una en `application/src/testing/contracts/{puerto}.rs`, y cada
 adaptador o doble la corre (`tests/contracts.rs::tdd_2_*`). Cada caso
-es una `pub async fn {caso}<R: Puerto>(new_adapter: impl Fn() -> R)`. La macro
+es una `pub async fn {caso}<R: Puerto>(new_adapter: impl Fn() -> R)`; la de un puerto que
+puede tener un adaptador con IO real recibe una fábrica asíncrona
+(`new_adapter: impl Fn() -> F`, con `F: Future<Output = R>`), como
+`community_repository_contract!`, así que su `new_adapter` puede esperar. La macro
 `{puerto}_contract!` (exportada en la raíz del crate) genera un `#[test]` por caso, dentro de
 un módulo `{puerto}_contract`:
 
@@ -457,6 +460,208 @@ forma con `tokio` de arriba). Antes no: si el adaptador síncrono usa por dentro
 `tokio`, un `run` de `tokio` alrededor entra en pánico (no se puede iniciar un runtime dentro de
 otro). Una batería síncrona sin `run` obliga a reescribir, en esa rebanada, los casos, la macro y
 cada invocación.
+
+---
+
+## Persistencia (PER-1…PER-4)
+
+La decisión de qué base usa cada contexto la toma la skill `persistence-decision` y queda en
+un ADR (`docs/adr/`, PER-1). Esta sección dice cómo se implementa en Rust. En la plantilla ya
+están la unicidad en el almacén (`insert`), la batería con caso concurrente y sus
+`attributes`, y las reglas `per_*` de `tools/architecture`. El resto (los crates de
+tecnología, la selección por configuración, Mongo, los puentes y la outbox) es guía: los
+nombres de los ejemplos no existen en la plantilla.
+
+### Un crate por tecnología y contexto (PER-4)
+
+```
+contexts/communities/
+├── infrastructure/            InMemoryCommunityAdapter, NoOpModerationAdapter… Sin drivers
+├── infrastructure-postgres/   PostgresCommunityAdapter, migrations/, su batería contra contenedor
+└── infrastructure-mongo/      (si un ADR lo decide) MongoCommunityAdapter
+```
+
+```toml
+# contexts/communities/infrastructure-postgres/Cargo.toml
+[package]
+name = "communities-infrastructure-postgres"
+# version, edition, publish: workspace
+
+[dependencies]
+kernel.workspace = true
+communities-domain.workspace = true
+communities-application.workspace = true
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-rustls", "migrate"] }
+
+[dev-dependencies]
+communities-application = { workspace = true, features = ["testing"] }
+testcontainers-modules = { workspace = true, features = ["postgres"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+```
+
+El dominio, `application`, sus tests y el adaptador en memoria no compilan el driver:
+`cargo test -p communities-application` no lo toca. `per_4_*` impide declarar un driver (o
+`testcontainers`) fuera de un `infrastructure-{tecnología}`, también en `apps/server`, y
+`per_1_*` exige el ADR de persistencia de cada uno que declara un driver.
+
+**El adaptador en memoria se queda.** Es el de desarrollo local sin base y el de los tests
+HTTP (`api/tests`, `apps/server`). Los `Fake…Adapter` de `application::testing` siguen
+siendo los dobles de los tests unitarios: no se reemplazan por el adaptador en memoria ni por
+uno real. Los tres pasan la misma batería de contrato.
+
+### Selección por configuración (composition root)
+
+El composition root elige el adaptador de cada contexto por configuración y no nombra tipos
+del driver: el crate de la tecnología expone cómo conectarse.
+
+```rust
+// apps/server/src/config.rs: obligatoria y sin valor por defecto, como JWT_SECRET,
+// para que producción no termine en memoria sin que nadie lo note.
+pub enum Store {
+    Memory,
+    Postgres { url: String },
+}
+// COMMUNITIES_STORE=memory | postgres; con postgres, COMMUNITIES_DATABASE_URL obligatoria.
+
+// apps/server/src/contexts/communities.rs
+let repository: Arc<dyn CommunityRepository> = match &config.communities_store {
+    Store::Memory => Arc::new(InMemoryCommunityAdapter::default()),
+    Store::Postgres { url } => Arc::new(PostgresCommunityAdapter::connect(url).await?),
+};
+```
+
+`PostgresCommunityAdapter::connect` abre el pool y corre las migraciones pendientes; un error
+de arranque lo informa `main` y el proceso termina (no hay `FaultReporter` todavía). Una
+variable por contexto: dos contextos pueden usar bases distintas, o la misma base con
+esquemas separados, sin que el código lo note.
+
+### Pruebas contra la base real
+
+La batería de contrato del puerto (con su caso concurrente, PER-3) corre también contra la
+base en un contenedor, sin volver lento el `cargo test` normal:
+
+```rust
+// infrastructure-postgres/tests/contract.rs
+communities_application::community_repository_contract! {
+    new_adapter: PostgresCommunityAdapter::connect(&fresh_database().await).await
+        .expect("invariante: la base de prueba arranca"),
+    run: on_runtime,
+    attributes: [ignore = "necesita Docker: cargo test -p communities-infrastructure-postgres -- --ignored"],
+}
+```
+
+- `attributes: [ignore = …]`: `cargo test` informa la batería como ignorada (nunca la
+  salta en silencio) y el CI la corre con `-- --ignored` en un job con Docker. En local,
+  el mismo comando.
+- `new_adapter` se evalúa dentro de `run`, así que puede ser `async` y crear el pool en su
+  runtime; `on_runtime` es el runtime compartido de varios hilos de «Baterías de
+  contrato», porque el caso concurrente llama a `run` desde varios hilos.
+- **Aislamiento.** Los tests corren en paralelo y repiten slugs: cada `new_adapter` crea
+  una base nueva (`fresh_database`: `CREATE DATABASE test_{uuid}` sobre un contenedor que
+  se levanta una vez por proceso) o un esquema propio. Nunca una base compartida entre
+  casos.
+- Lo propio de la tecnología que la batería no cubre (la migración aplicada sobre una base
+  con datos, el nombre del índice que se traduce a `SlugTaken`) va en tests del mismo
+  crate, también ignorados.
+
+### Postgres
+
+- **Migraciones versionadas** en `infrastructure-postgres/migrations/`,
+  `{AAAAMMDDHHMMSS}_{qué}.sql`, embebidas con `sqlx::migrate!()` y aplicadas por `connect`.
+  Una migración aplicada no se edita: se agrega otra. Cada contexto tiene las suyas, y
+  ninguna crea una clave foránea hacia una tabla de otro contexto (PER-2).
+- **Queries comprobadas en ejecución** (`sqlx::query_as::<_, CommunityRow>(…)` con una fila
+  privada que deriva `FromRow`), no en compilación. La batería ejecuta cada query contra la
+  base real en el CI, así que una columna mal escrita falla igual; y el modo de
+  compilación (`query!`) pide una base al compilar o mantener `.sqlx/` con
+  `cargo sqlx prepare`, un paso que se desincroniza y que `cargo check -p <crate>` sin red no
+  admite. Disparador para cambiar a `query!` con modo offline (`SQLX_OFFLINE=true` y
+  `cargo sqlx prepare --check` en el CI): queries que la batería no ejecuta, como reportes.
+- **De la fila al agregado** con `Community::restore(…)` (HEX-7), con los value objects
+  construidos desde las columnas; un dato que ya no pasa su value object es `Fault` (dato
+  corrupto).
+- **Unicidad (PER-3).** Un índice único por clave de negocio, con nombre propio
+  (`communities_slug_key`). `insert` traduce la violación de **ese** índice
+  (`sqlx::Error::Database(e)` con `e.is_unique_violation()` y su `constraint()`) a
+  `SlugTaken`; la de la clave primaria, o cualquier otra, es `Fault`.
+- **Transacciones** de más de un agregado: el puerto `UnitOfWork` (HEX-5), con
+  `PostgresUnitOfWorkAdapter` sobre `sqlx::Transaction`. Se diseña con el primer caso de
+  uso que lo necesite.
+
+### Mongo
+
+- **Índices únicos creados al arrancar**, de forma idempotente (`create_index` con
+  `IndexOptions::builder().unique(true).name("communities_slug_key")`) dentro de
+  `MongoCommunityAdapter::connect`. Sin el índice no hay garantía: la batería lo detecta.
+- **Unicidad (PER-3).** El error de clave duplicada (código `11000`) del índice del slug es
+  `SlugTaken`; el de `_id`, `Fault`.
+- **Documentos** con un struct privado `serde` (`CommunityDocument`, `_id` = el id del
+  agregado), nunca el agregado serializado: el dominio no conoce `serde` (HEX-2).
+- **Replica set de un nodo** solo si hay transacciones de varios documentos (un
+  `UnitOfWork`): en producción y en el contenedor de prueba (`--replSet rs0` y
+  `rs.initiate()` al levantarlo). Sin transacciones, un nodo suelto basta.
+
+### Consultas entre contextos: puentes (PER-2)
+
+Un contexto que necesita datos de otro declara un puerto `Client` en su `application`, en su
+propio lenguaje, y lo implementa un **puente**, la capa anticorrupción del consumidor:
+
+```
+contexts/communities/application/src/ports/outbound/owner_profile_client.rs
+    pub trait OwnerProfileClient: Send + Sync {
+        fn find<'a>(&'a self, owner: &'a OwnerId)
+            -> BoxFuture<'a, Result<Option<OwnerProfile>, Fault>>;
+    }
+bridges/communities-iam/             → kernel, communities-application, iam-application
+    src/owner_profile.rs             InProcessOwnerProfileAdapter
+```
+
+```rust
+/// Traduce el perfil de cuenta de `iam` al dueño de `communities`.
+pub struct InProcessOwnerProfileAdapter {
+    accounts: Arc<dyn GetAccountProfileUseCase>,
+}
+
+impl OwnerProfileClient for InProcessOwnerProfileAdapter {
+    fn find<'a>(&'a self, owner: &'a OwnerId)
+        -> BoxFuture<'a, Result<Option<OwnerProfile>, Fault>> {
+        Box::pin(async move {
+            let query = GetAccountProfileQuery { account_id: owner.as_str().to_string() };
+            match self.accounts.execute(query).await {
+                Ok(profile) => Ok(Some(OwnerProfile { display_name: profile.display_name })),
+                Err(Failure::Expected(GetAccountProfileError::NotFound(_))) => Ok(None),
+                Err(Failure::Unexpected(fault)) => Err(fault),
+            }
+        })
+    }
+}
+```
+
+- El puente solo ve el contrato del caso de uso del proveedor (`UseCase`, `Query`,
+  `Response`, `Error`), nunca su dominio, sus puertos salientes ni su infraestructura
+  (`hex_1_*`, `per_2_*`). Ningún contexto depende del otro.
+- Corre la batería del puerto `Client` del consumidor con un doble del caso de uso del
+  proveedor (`StubGetAccountProfileUseCase` de `iam_application::testing`).
+- El composition root lo cablea: `bridges/*` entra en `members` con el primer puente.
+- Si el proveedor pasa a ser otro servicio, el puente se reemplaza por un
+  `HttpOwnerProfileAdapter` en la infraestructura del consumidor; el puerto, el handler y
+  sus tests no cambian.
+
+### Operaciones entre contextos: eventos, outbox y consumidores idempotentes
+
+Solo como guía: se implementa con el primer flujo que lo necesite (la decisión abierta de
+`core/principles/persistence.md`, dónde vive el contrato del evento de integración, se
+cierra entonces).
+
+- El contexto que emite guarda el agregado y el evento en **la misma transacción**, en una
+  tabla `outbox` de **su** base (con `UnitOfWork`). Un relay publica lo pendiente y lo
+  marca enviado: entrega al menos una vez.
+- Con varias bases, cada contexto tiene su outbox en la suya; nunca una outbox compartida.
+- El consumidor es **idempotente**: registra el id del evento en su propia base
+  (`processed_events`, clave primaria) en la misma transacción que su efecto, y un evento
+  repetido no hace nada.
+- Hasta entonces, los eventos se despachan en el proceso (`InProcessCommunityEventAdapter`)
+  a los suscriptores del mismo contexto (HEX-7).
 
 ---
 
