@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.4.0 — 2026-12-08
+
+Plugins: `craft-backend` 1.4.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Guía de persistencia del stack Rust** (PER-1…PER-4,
+  `stacks/rust/README.md`, «Persistencia»):
+  - un crate por tecnología y contexto;
+  - el adaptador en memoria se queda, y los `Fake` siguen siendo los dobles
+    unitarios;
+  - selección del adaptador por configuración, con variable obligatoria por
+    contexto;
+  - baterías contra contenedor (`attributes: [ignore]`, `--ignored` en el CI,
+    una base por caso);
+  - Postgres: migraciones embebidas, queries comprobadas en ejecución (con su
+    disparador para pasar a `query!` offline), `restore`, índice único con
+    nombre traducido a `SlugTaken`, `search_path` por esquema;
+  - Mongo: índices al arrancar, el 11000 distinguido por índice, replica set
+    de un nodo;
+  - puentes para consultas entre contextos;
+  - eventos, outbox y consumidores idempotentes, solo como guía.
+
+  La guía dice qué ya existe en la plantilla y qué es ejemplo. `rust-stack`
+  apunta a ella.
+- **Baterías de contrato de los `Repository`**: aceptan `attributes: […]`
+  para cada test generado, y su fábrica es asíncrona (`new_adapter` puede
+  esperar). `contract_attributes.rs` fija que los atributos llegan a cada
+  test.
+
+### Cambiado
+- **Un puente ve el dominio de su consumidor** (PER-2, HEX-1): implementa un
+  puerto que habla en ese dominio, como la infraestructura del consumidor.
+  Del proveedor sigue viendo solo el contrato del caso de uso, nunca su
+  dominio. Para sincronizar desde `v1.3.1`: cambia `may_depend_on` en
+  `tests/dependencies.rs` y el fixture `tests/fixtures/persistence/`. No
+  cambian claves de `baseline.txt`.
+- **`release.py`** lee entero un párrafo `Plugins:` que ocupa varias líneas.
+  El mensaje del tag `v1.3.1` quedó cortado y no se reescribe.
+
+### Katas
+- Sonnet 5.5, intercaladas con el control `main` (las corridas cortadas por
+  el límite de uso se repitieron con la misma etiqueta). Las dos
+  configuraciones usan la plantilla de la rama: se mide el plugin (guía,
+  skills, principios). 18 de 18 pasan la aceptación.
+  - `persistence-decision`: rama $0.27 ($0.24–$0.27), control $0.29
+    ($0.27–$0.33).
+  - `rust-community-by-slug`: rama $0.64 ($0.59–$0.70), 63 turnos; control
+    $0.57 ($0.50–$0.59), 49 turnos.
+  - `rust-rename-community`: rama $1.10 ($0.90–$1.14); control $0.83
+    ($0.80–$1.03).
+  - En las tres katas los rangos de costo se solapan: no hay efecto
+    establecido.
+
 ## 1.3.1 — 2026-12-08
 
 Plugins: `craft-backend` 1.3.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin

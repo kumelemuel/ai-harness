@@ -202,6 +202,22 @@ class Release(unittest.TestCase):
         self.assertFalse(any(w[0] == "push" for w in world.writes))
 
 
+class VersionOf(unittest.TestCase):
+    def test_a_plugins_line_that_wraps_is_read_whole(self) -> None:
+        changelog = (
+            "# Changelog\n\n## 1.3.1 — 2026-12-08\n\n"
+            "Plugins: `craft-backend` 1.3.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin\n"
+            "cambios).\n\n### Agregado\n- algo\n"
+        )
+
+        version, plugins = release.version_of(changelog)
+
+        self.assertEqual(version, "1.3.1")
+        self.assertEqual(
+            plugins, "craft-backend 1.3.0 (sin cambios), craft-web 1.0.0-rc.1 (sin cambios)."
+        )
+
+
 class PrePush(unittest.TestCase):
     def test_passes_when_every_check_passes(self) -> None:
         lines: list[str] = []

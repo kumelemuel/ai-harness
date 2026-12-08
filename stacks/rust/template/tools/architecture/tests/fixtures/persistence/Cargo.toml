@@ -8,6 +8,7 @@ members = ["kernel", "contexts/*/*", "bridges/*", "apps/*", "tools/*"]
 kernel = { path = "kernel" }
 iam-domain = { path = "contexts/iam/domain" }
 iam-application = { path = "contexts/iam/application" }
+billing-domain = { path = "contexts/billing/domain" }
 billing-application = { path = "contexts/billing/application" }
 shop-application = { path = "contexts/shop/application" }
 iam-infrastructure-postgres = { path = "contexts/iam/infrastructure-postgres" }

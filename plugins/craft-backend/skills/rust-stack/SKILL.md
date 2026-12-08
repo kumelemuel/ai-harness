@@ -22,7 +22,9 @@ modificar algo** (las que no estén cargadas): esta skill no repite sus reglas.
   El crate se nombra `{ctx}-{capa}`. Un driver de base va en su propio crate,
   `contexts/{ctx}/infrastructure-{tecnología}` (PER-4), con un ADR de persistencia
   en `docs/adr/` (PER-1); una consulta a otro contexto, en un puente
-  `bridges/{consumidor}-{proveedor}` (PER-2). `{ctx}-api` solo ve su `{ctx}-application`,
+  `bridges/{consumidor}-{proveedor}` (PER-2). Cómo se implementa cada uno (selección por
+  configuración, baterías contra contenedor, migraciones, Mongo, outbox):
+  `references/rust.md`, «Persistencia». `{ctx}-api` solo ve su `{ctx}-application`,
   `edge-http` y el kernel. `edge/http` (Problem Details, `AuthenticatedAccount`,
   `unexpected`) es lo único compartido del borde. `apps/server` (o `app/`) es el
   composition root y compone las rutas. No hay dependencias entre contextos.
