@@ -39,6 +39,20 @@ Plugins: `craft-backend` 1.4.0, `craft-web` 1.0.0-rc.1 (sin cambios).
 - **`release.py`** lee entero un párrafo `Plugins:` que ocupa varias líneas.
   El mensaje del tag `v1.3.1` quedó cortado y no se reescribe.
 
+### Katas
+- Sonnet 5.5, intercaladas con el control `main` (las corridas cortadas por
+  el límite de uso se repitieron con la misma etiqueta). Las dos
+  configuraciones usan la plantilla de la rama: se mide el plugin (guía,
+  skills, principios). 18 de 18 pasan la aceptación.
+  - `persistence-decision`: rama $0.27 ($0.24–$0.27), control $0.29
+    ($0.27–$0.33).
+  - `rust-community-by-slug`: rama $0.64 ($0.59–$0.70), 63 turnos; control
+    $0.57 ($0.50–$0.59), 49 turnos.
+  - `rust-rename-community`: rama $1.10 ($0.90–$1.14); control $0.83
+    ($0.80–$1.03).
+  - En las tres katas los rangos de costo se solapan: no hay efecto
+    establecido.
+
 ## 1.3.1 — 2026-12-08
 
 Plugins: `craft-backend` 1.3.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
