@@ -67,7 +67,9 @@ def start_server() -> tuple[subprocess.Popen, str] | None:
     target = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target"))
     address = f"127.0.0.1:{free_port()}"
     process = subprocess.Popen([str(target / "debug" / "server")], cwd=ROOT,
-                               env={**os.environ, "BIND_ADDRESS": address, "JWT_SECRET": JWT_SECRET},
+                               env={**os.environ, "BIND_ADDRESS": address, "JWT_SECRET": JWT_SECRET,
+                                    # Desde 1.5.0 obligatoria; la plantilla anterior la ignora.
+                                    "COMMUNITIES_STORE": "memory"},
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(100):
         try:
