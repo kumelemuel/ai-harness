@@ -13,8 +13,12 @@ Plugins: `craft-backend` 1.5.0, `craft-web` 1.0.0-rc.1 (sin cambios).
     `Community::restore`;
   - `insert` traduce la violación del índice del slug a `SlugTaken` y
     cualquier otra a `Fault`;
-  - `tests/contract.rs` corre la batería contra Postgres en un contenedor:
-    un contenedor por proceso, una base por caso y `ignore`;
+  - `tests/contract.rs` corre la batería contra Postgres 16 en un contenedor
+    reutilizado entre corridas, con una base por caso y `ignore`;
+    `tests/corrupt_data.rs` fija que un dato corrupto es `Fault`, sin el valor
+    en el detalle;
+  - en la batería, `save` conserva el slug guardado: es inmutable después del
+    alta;
   - el ADR de la plantilla, `docs/adr/0001-persistencia-communities.md`.
 - **`COMMUNITIES_STORE` obligatoria** en `apps/server` (`memory`, o
   `postgres` con `COMMUNITIES_DATABASE_URL`), sin valor por defecto. `Store`
