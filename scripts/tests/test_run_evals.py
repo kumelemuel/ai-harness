@@ -186,6 +186,33 @@ class Copy(unittest.TestCase):
             self.assertGreater(copied.stat().st_mtime, before)
 
 
+class TemplateFromRef(unittest.TestCase):
+    """`--template-from-ref`: la plantilla sale de la copia de `--harness-ref`,
+    para medir un cambio de plantilla contra la anterior."""
+
+    def test_the_template_is_copied_from_the_given_root(self) -> None:
+        import tempfile
+        import time
+
+        with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as target:
+            old = Path(root) / "stacks/rust/template"
+            (old / "kernel").mkdir(parents=True)
+            (old / "kernel/lib.rs").write_text("// plantilla anterior\n")
+            before = time.time() - 1
+
+            run_evals.copy_template("stacks/rust/template", Path(target), source_root=Path(root))
+
+            copied = Path(target) / "kernel/lib.rs"
+            self.assertEqual(copied.read_text(), "// plantilla anterior\n")
+            self.assertGreater(copied.stat().st_mtime, before)
+            self.assertFalse((Path(target) / "Cargo.toml").exists(), "nada del clon")
+
+    def test_it_needs_a_harness_ref(self) -> None:
+        with self.assertRaises(SystemExit) as stop:
+            run_evals.main(["run", "--model", "m", "--label", "l", "--template-from-ref"])
+        self.assertIn("--harness-ref", str(stop.exception))
+
+
 class PlantedDiffs(unittest.TestCase):
     """Un `git apply` del setup de una kata aplica sobre su plantilla actual.
 

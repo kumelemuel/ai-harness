@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1 — 2026-12-08
+
+Plugins: `craft-backend` 1.4.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
+cambios).
+
+### Agregado
+- **`run_evals.py run --template-from-ref`** (con `--harness-ref`): la
+  plantilla de la kata sale de la misma copia extraída del ref, para medir
+  un cambio de plantilla contra la anterior. Sin el flag, como hasta ahora,
+  solo cambia el plugin. Cada corrida registra su `template_root`.
+
 ## 1.4.0 — 2026-12-08
 
 Plugins: `craft-backend` 1.4.0, `craft-web` 1.0.0-rc.1 (sin cambios).
