@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.3.1 — 2026-12-08
+
+Plugins: `craft-backend` 1.3.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
+cambios).
+
+### Agregado
+- **Pre-push** (`scripts/hooks/pre-push`, `scripts/pre_push.py`): bloquea el
+  push si fallan la suite del verificador o el verificador. Se activa una vez
+  por clon con `git config core.hooksPath scripts/hooks`. Es el error que dejó
+  rojo el CI de 1.3.0: un diff plantado que ya no aplicaba.
+- **Release** (`scripts/release.py <PR>`): crea el tag `vX.Y.Z` solo si el PR
+  está mergeado en `main`, su merge commit está en `origin/main` con el CI
+  completo y en verde, y el CHANGELOG de ese commit tiene versión. Crea el
+  tag sobre el SHA del merge (no sobre HEAD), comprueba adónde apunta y
+  recién entonces lo sube. Si un paso falla, se detiene sin crear nada. Es
+  el error del primer tag de 1.3.0.
+
+### Cambiado
+- CLAUDE.md: el pre-push en el paso 1 y el tag con `release.py` en el paso 5.
+
 ## 1.3.0 — 2026-12-04
 
 Plugins: `craft-backend` 1.3.0, `craft-web` 1.0.0-rc.1 (sin cambios).
@@ -41,9 +61,25 @@ Plugins: `craft-backend` 1.3.0, `craft-web` 1.0.0-rc.1 (sin cambios).
     control 3/3, $0.66 ($0.55–$0.66), 53 turnos. Los costos no se solapan:
     la rama es más barata.
   - `rust-rename-community`: rama 3/3, $1.01 ($0.96–$1.04), 84 turnos;
-    control 3/3, $0.84 ($0.79–$0.85), 79 turnos. Los costos no se solapan:
-    renombrar cuesta un 20 % más con `save` solo de actualización y la
-    batería más larga. La causa no está aislada.
+    control 3/3, $0.84 ($0.79–$0.85), 79 turnos. Los costos no se solapan,
+    pero la diferencia **no es atribuible a 1.3.0**. `--harness-ref` solo
+    cambia el plugin: las dos configuraciones trabajaron sobre la plantilla
+    nueva, con `insert` y la batería larga. La única diferencia de plugin era
+    la guía del stack, y ninguna corrida la leyó. En las transcripciones, las
+    seis corridas usan `save` para renombrar e `insert` para sembrar los
+    tests, y ninguna recibe el `Fault` del id repetido. Lo que separa los
+    costos es el rojo de TDD: la rama corrió `cargo test` 6, 6 y 10 veces y
+    vio tests en rojo; el control, 1, 5 y 0 veces, y dos corridas nunca
+    vieron un test fallar. La rama escribió más salida (33–36k contra 25–29k
+    tokens) y más caché (110–123k contra 100–106k). Esta kata no midió el
+    cambio de plantilla de 1.3.0: para medirlo, el control tiene que usar
+    también la plantilla anterior.
+- **Tag `v1.3.0`.** El primero se creó sobre `main` antes del merge (6234ba3),
+  porque el comando siguió aunque el merge falló por el CI en rojo. Se borró
+  al minuto y se volvió a crear sobre el merge commit (e865ef9). Nada lo
+  consumió en el intervalo: ninguna instalación del plugin usa tags (todas
+  vienen del marketplace local), kumenity no lo referencia, y solo lo
+  descargaron los runners del CI del propio PR.
 
 ## 1.2.0 — 2026-12-04
 

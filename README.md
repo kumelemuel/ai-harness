@@ -15,7 +15,7 @@ templates/backend/      Documento de adopción y plantilla de ADR
 templates/web/          Proceso comercial: descubrimiento, spec, cotización, entrega
 plugins/craft-backend/  Plugin de Claude Code: hexagonal, errores, TDD, persistencia, Rust
 plugins/craft-web/      Plugin de Claude Code: principios WEB, Astro, proceso comercial
-scripts/                Verificador de consistencia, runner de katas y sus tests
+scripts/                Verificador, runner de katas, pre-push, release y sus tests
 evals/                  Katas: corrección y consumo con sesiones reales
 CLAUDE.md               Cómo se hace un cambio en este repo
 .claude-plugin/         Este repo funciona como marketplace de plugins
