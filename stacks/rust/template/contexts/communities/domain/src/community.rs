@@ -41,6 +41,27 @@ impl Community {
         }
     }
 
+    /// Reconstituye el agregado desde la persistencia (HEX-7): acepta cualquier
+    /// estado, no repite las reglas de alta y no emite eventos. Los value
+    /// objects ya llegan construidos: un dato persistido que no los pasa es
+    /// un `Fault` del adaptador, no un caso de este método.
+    pub fn restore(
+        id: CommunityId,
+        owner: OwnerId,
+        slug: CommunitySlug,
+        name: CommunityName,
+        is_public: bool,
+    ) -> Self {
+        Self {
+            id,
+            owner,
+            slug,
+            name,
+            is_public,
+            events: Vec::new(),
+        }
+    }
+
     /// Regla de negocio: solo el dueño puede renombrar.
     pub fn rename(
         &self,
@@ -109,6 +130,24 @@ mod tests {
             CommunityName::new("Rust Chile".into()).unwrap(),
             true,
         )
+    }
+
+    /// Reconstituir no aplica reglas de alta ni emite eventos (HEX-7): es la
+    /// vía del adaptador de persistencia.
+    #[test]
+    fn restore_rebuilds_the_aggregate_without_events() {
+        let (created, _events) = community("alice").take_events();
+
+        let restored = Community::restore(
+            CommunityId::new("c-1".into()),
+            OwnerId::new("alice".into()),
+            CommunitySlug::new("rust-chile".into()).unwrap(),
+            CommunityName::new("Rust Chile".into()).unwrap(),
+            true,
+        );
+
+        assert!(restored.events().is_empty());
+        assert_eq!(restored, created);
     }
 
     #[test]
