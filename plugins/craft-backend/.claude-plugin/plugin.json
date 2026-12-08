@@ -1,6 +1,6 @@
 {
   "name": "craft-backend",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Convenciones de artesanía para backends: arquitectura hexagonal, DDD táctico y TDD.",
   "author": {
     "name": "Kumelemuel"

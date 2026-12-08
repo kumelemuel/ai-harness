@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.5.0 — 2026-12-08
+
+Plugins: `craft-backend` 1.5.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **Ejemplo de persistencia real en la plantilla Rust** (PER-1…PER-4):
+  - `contexts/communities/infrastructure-postgres` con
+    `PostgresCommunityAdapter`: sqlx solo ahí, una migración embebida con el
+    índice único `communities_slug_key` y sin clave foránea hacia `iam`,
+    queries comprobadas en ejecución hacia una fila privada, y
+    `Community::restore`;
+  - `insert` traduce la violación del índice del slug a `SlugTaken` y
+    cualquier otra a `Fault`;
+  - `tests/contract.rs` corre la batería contra Postgres en un contenedor:
+    un contenedor por proceso, una base por caso y `ignore`;
+  - el ADR de la plantilla, `docs/adr/0001-persistencia-communities.md`.
+- **`COMMUNITIES_STORE` obligatoria** en `apps/server` (`memory`, o
+  `postgres` con `COMMUNITIES_DATABASE_URL`), sin valor por defecto. `Store`
+  no deriva `Debug`.
+- **Job de CI `rust-containers`**: las baterías ignoradas de cada crate
+  `*-infrastructure-*`, con Docker.
+
+### Cambiado
+- Se quitan las dos exenciones de material temporales de `per_1` y `per_4`:
+  ahora la plantilla las ejercita.
+- La aceptación de las katas de Rust arranca el servidor con
+  `COMMUNITIES_STORE=memory`.
+- **Costo de compilación** (medido en una copia, sin caché): de 121 a 327
+  paquetes; `cargo build --workspace --tests` en frío, de unos 11 a unos 22 s;
+  `target/`, de 1.4 a 2.2 GB.
+- Sin cambios en `tools/architecture` ni en `baseline.txt`. Para un proyecto
+  adoptado, el ejemplo es la receta de su primer adaptador real.
+
 ## 1.4.1 — 2026-12-08
 
 Plugins: `craft-backend` 1.4.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
