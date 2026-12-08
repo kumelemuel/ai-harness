@@ -4,7 +4,7 @@
 Uso:
   python3 scripts/run_evals.py run --model MODELO --label ETIQUETA [--kata K ...]
                                    [--runs 3] [--parallel N] [--keep]
-                                   [--harness-ref REF]
+                                   [--harness-ref REF [--template-from-ref]]
   python3 scripts/run_evals.py table evals/results/*.json
 
 Cada kata vive en `evals/<kata>/`: `prompt.md` (la tarea), `acceptance/` (tests
@@ -473,14 +473,23 @@ def plugin_versions() -> dict[str, str]:
     return versions
 
 
-def copy_template(template: str, target: Path) -> None:
-    listed = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files", "-z", "--", template],
-        capture_output=True, check=True,
-    ).stdout.decode().split("\0")
+def copy_template(template: str, target: Path, source_root: Path | None = None) -> None:
+    """Los archivos versionados de la plantilla, del clon o, con `source_root`
+    (`--template-from-ref`), de la copia extraída con `git archive`, que ya
+    solo tiene lo versionado."""
     prefix = Path(template)
+    if source_root:
+        base = source_root / template
+        listed = [str(prefix / p.relative_to(base)) for p in sorted(base.rglob("*"))
+                  if p.is_file() or p.is_symlink()]
+    else:
+        listed = subprocess.run(
+            ["git", "-C", str(REPO), "ls-files", "-z", "--", template],
+            capture_output=True, check=True,
+        ).stdout.decode().split("\0")
+    root = source_root or REPO
     for entry in filter(None, listed):
-        source = REPO / entry
+        source = root / entry
         destination = target / Path(entry).relative_to(prefix)
         destination.parent.mkdir(parents=True, exist_ok=True)
         # Sin copy2: mtimes nuevos para que cargo recompile en este directorio.
@@ -600,7 +609,8 @@ def kata_plugins(kata: Kata, harness_root: Path | None, subagent_model: str | No
 
 
 def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep: bool,
-             subagent_model: str | None = None, harness_root: Path | None = None) -> dict:
+             subagent_model: str | None = None, harness_root: Path | None = None,
+             template_root: Path | None = None) -> dict:
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     variant = f"{kata.name}@{subagent_model}" if subagent_model else kata.name
     run_dir = CACHE / "runs" / f"{harness_version()}-{label}" / f"{variant}-{index}-{stamp}"
@@ -608,7 +618,7 @@ def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep
     run_dir.mkdir(parents=True, exist_ok=True)
     workdir.mkdir(parents=True)
 
-    copy_template(kata.template, workdir)
+    copy_template(kata.template, workdir, source_root=template_root)
     plugin_dirs, overridden = kata_plugins(kata, harness_root, subagent_model, run_dir)
     (workdir / ".claude").mkdir(exist_ok=True)
     (workdir / ".claude" / "settings.json").write_text(
@@ -687,6 +697,7 @@ def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep
         "findings": parse_findings(report),
         "subagent_model": subagent_model,
         "harness_root": str(harness_root) if harness_root else None,
+        "template_root": str(template_root) if template_root else None,
         "invalid": _invalid_reason(kata, metrics),
         "raw": str(run_dir),
     }
@@ -849,8 +860,9 @@ def execute(jobs: list[tuple], runs: dict[str, list[dict]], args: argparse.Names
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.parallel) as pool:
         harness_root = (harness_snapshot(args.harness_ref, CACHE / "harness")
                         if getattr(args, "harness_ref", None) else None)
+        template_root = harness_root if getattr(args, "template_from_ref", False) else None
         futures = {pool.submit(run_once, kata, index, args.model, args.label, args.budget, args.keep,
-                               submodel, harness_root): key
+                               submodel, harness_root, template_root): key
                    for key, kata, index, submodel in jobs}
         for future in concurrent.futures.as_completed(futures):
             runs[futures[future]].append(future.result())
@@ -933,7 +945,10 @@ def build_parser() -> argparse.ArgumentParser:
                           "(0: no borra nada; `runs/` siempre queda)")
     run.add_argument("--harness-ref",
                      help="carga los plugins de la kata desde este commit (control de otra versión; "
-                          "la plantilla sigue saliendo del clon)")
+                          "la plantilla sigue saliendo del clon, salvo con --template-from-ref)")
+    run.add_argument("--template-from-ref", action="store_true",
+                     help="la plantilla también sale de --harness-ref: mide un cambio de plantilla "
+                          "contra la anterior")
     run.set_defaults(func=command_run)
     review = sub.add_parser("review", help="revisa con architecture-reviewer el diff de cada corrida")
     review.add_argument("results", help="resultado cuyas corridas se revisan (evals/results/….json)")
@@ -954,6 +969,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if getattr(args, "template_from_ref", False) and not getattr(args, "harness_ref", None):
+        raise SystemExit("--template-from-ref necesita --harness-ref: es la copia de la que sale la plantilla")
     return args.func(args)
 
 

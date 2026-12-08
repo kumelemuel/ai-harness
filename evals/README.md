@@ -41,7 +41,10 @@ python3 scripts/run_evals.py table evals/results/*.json
 **Control de otra versión del harness.** `--harness-ref REF` carga los plugins
 de la kata desde `REF` (extraído con `git archive` a la caché), con los del
 marketplace deshabilitados. La plantilla sigue saliendo del clon, así que la
-única variable es el plugin. Las dos configuraciones corren en paralelo, en la
+única variable es el plugin. **Un cambio de plantilla** se mide con
+`--harness-ref REF --template-from-ref`: la plantilla también sale de esa
+copia, y la variable es la versión completa del harness. Sin el flag, el
+control corre sobre la plantilla nueva y no la mide (1.3.0). Las dos configuraciones corren en paralelo, en la
 misma ventana:
 
 ```sh
