@@ -122,8 +122,8 @@ contenedores en los tests y en CI) y sus disparadores de reevaluación.
 - **Consultas** a otro contexto: un puerto `Client` en este contexto, con su
   propio lenguaje (`OwnerProfileClient`, no `AccountClient`). Lo implementa
   una capa anticorrupción del consumidor que llama al caso de uso del otro
-  contexto y traduce, en un módulo de puente que solo ve los contratos de
-  aplicación de los dos. Ningún contexto depende del otro (PER-2). La forma
+  contexto y traduce, en un módulo de puente: del consumidor ve el puerto y
+  su dominio; del proveedor, solo el contrato del caso de uso. Ningún contexto depende del otro (PER-2). La forma
   del puente en el stack la da su skill (en Rust, `rust-stack`).
 - **Operaciones** que cruzan contextos: eventos de dominio, outbox en la base
   de cada contexto que emite y consumidores idempotentes. En el ADR basta con

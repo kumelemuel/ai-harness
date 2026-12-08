@@ -54,8 +54,9 @@ contexts/{ctx}/
 └── api/                        → kernel, {ctx}-application, edge-http (+ axum, serde). Nunca domain.
     └── src/                    {Ctx}Api { use cases, faults }.protected()/public() → Router
 bridges/{consumidor}-{proveedor}/  capa anticorrupción (PER-2): implementa un puerto `…Client` del
-                                consumidor llamando a un caso de uso del proveedor. → kernel y los dos
-                                application, nunca un domain ni una infraestructura. `bridges/*` entra en
+                                consumidor llamando a un caso de uso del proveedor. → kernel, los dos
+                                application y el domain del consumidor; nunca el del proveedor ni una
+                                infraestructura. `bridges/*` entra en
                                 `members` con el primer puente (Cargo no admite un glob sin coincidencias)
 apps/server/  (o app/)          composition root: cablea, no implementa
 └── src/
@@ -620,7 +621,7 @@ contexts/communities/application/src/ports/outbound/owner_profile_client.rs
         fn find<'a>(&'a self, owner: &'a OwnerId)
             -> BoxFuture<'a, Result<Option<OwnerProfile>, Fault>>;
     }
-bridges/communities-iam/             → kernel, communities-application, iam-application
+bridges/communities-iam/             → kernel, communities-domain, communities-application, iam-application
     src/owner_profile.rs             InProcessOwnerProfileAdapter
 ```
 
@@ -649,7 +650,8 @@ impl OwnerProfileClient for InProcessOwnerProfileAdapter {
   `Response`, `Error`). Que no dependa de su dominio ni de su infraestructura lo verifican
   `hex_1_*` y `per_2_*` (dependencias de crate); que no use sus puertos salientes ni su
   `Handler`, que sí están en el `application` que declara, está pendiente de test (lo revisa
-  `architecture-reviewer`). Ningún contexto depende del otro.
+  `architecture-reviewer`). Del consumidor ve lo mismo que su infraestructura: el puerto y
+  su dominio (`OwnerId`). Ningún contexto depende del otro.
 - Corre la batería del puerto `Client` del consumidor con un doble del caso de uso del
   proveedor (`StubGetAccountProfileUseCase` de `iam_application::testing`).
 - El composition root lo cablea: `bridges/*` entra en `members` con el primer puente.
@@ -688,7 +690,7 @@ cierra entonces).
 | HEX-2 el código de kernel, domain y application no nombra un crate externo: `use` (también en grupo o con alias), `extern crate`, o el primer segmento de una ruta, también dentro de macros, de `derive(…)` y de `cfg_attr(…)`. Lo local (módulos e ítems del archivo, lo importado de `crate`, `self` o `super`) y los crates del workspace, también renombrados, no cuentan. Clave por archivo, una violación por crate: con el paquete ya en la línea base, un `use` nuevo en otro archivo falla. Lee `src/` y `tests/` de cada capa; no lee `build.rs`, `benches/` ni `examples/`, ni el `tests/` de un contexto legacy, que no es de una capa | `tests/dependencies.rs::hex_2_core_imports_*` (`syn`) | `cargo test` |
 | PER-4 drivers de base, pools, migradores y contenedores de prueba, por familia (`sqlx*`, `diesel*`, `sea-orm*`, `*postgres`, `mongodb`, `redis`, `rusqlite`, `testcontainers*`…) y por paquete real, solo en `contexts/{ctx}/infrastructure-{tecnología}`, en cualquier sección del manifiesto (también `[target.…]`): ni la infraestructura en memoria, ni la compartida, ni el composition root, ni un miembro sin capa (`tools/*`, `xtask`). En un contexto legacy, una violación por manifiesto | `tests/persistence.rs::per_4_database_drivers_only_in_technology_infrastructure` (`toml`) | `cargo test` |
 | PER-1 cada `contexts/{ctx}/infrastructure-{tecnología}` que declara un driver tiene en `docs/adr/` un ADR vigente (ni `Reemplazado` ni con `Reemplazado por`) con `Tema` exactamente `persistencia`, `` `{ctx}` `` en `Contextos`, la tecnología en «Decisión» (`postgres` en «PostgreSQL»), y filas que no son de la plantilla en «Alternativas consideradas» y en «Disparadores de reevaluación». Un crate de tecnología sin driver (un gateway) no lo necesita. Que el razonamiento sea bueno lo revisa el revisor | `tests/persistence.rs::per_1_persistence_crates_have_an_adr` | `cargo test` |
-| PER-2 un puente `bridges/{consumidor}-{proveedor}` depende del kernel y del `application` de sus dos contextos, nada más, y solo el composition root depende de él; un nombre que no forma exactamente un par de contextos hace fallar la clasificación. Su adaptador se llama `InProcess{Concepto}Adapter` (HEX-5) | `tests/dependencies.rs::hex_1_dependencies_point_inward`, `tests/dependencies.rs::per_2_bridges_see_only_their_two_applications`, `tests/persistence.rs::per_2_a_bridge_names_two_existing_contexts`, `tests/naming.rs::hex_5_adapters_are_checked_in_bridges` | `cargo test` |
+| PER-2 un puente `bridges/{consumidor}-{proveedor}` depende del kernel, del `application` de sus dos contextos y del `domain` de su consumidor, nada más (nunca del dominio del proveedor), y solo el composition root depende de él; un nombre que no forma exactamente un par de contextos hace fallar la clasificación. Su adaptador se llama `InProcess{Concepto}Adapter` (HEX-5) | `tests/dependencies.rs::hex_1_dependencies_point_inward`, `tests/dependencies.rs::per_2_bridges_see_only_their_two_applications`, `tests/persistence.rs::per_2_a_bridge_names_two_existing_contexts`, `tests/naming.rs::hex_5_adapters_are_checked_in_bridges` | `cargo test` |
 | HEX-2 frameworks de servidor solo en `api`, `edge` y bootstrap | `tests/dependencies.rs::hex_2_server_*` | `cargo test` |
 | HEX-3 `domain` no ve `application` | Cargo (no está declarado) + `hex_1_*` | compilación |
 | HEX-3 `domain` no declara puertos: no nombra `BoxFuture`, `Fault` ni `Failure` del kernel (por ruta, por nombre importado o con alias, también dentro de macros; `use kernel::*` falla porque no se puede verificar). El criterio es semántico, no de nombres: un puerto implica E/S | `tests/ports.rs::hex_3_*` (`syn` + tokens) | `cargo test` |

@@ -33,10 +33,16 @@ fn may_depend_on(from: &Crate, to: &Crate) -> bool {
         // Un api de contexto solo ve su application; uno central (`apps/api`) ve todos.
         (Api, Application) => from.context.is_none() || same_context,
         (Api, Edge) => true,
-        // PER-2: un puente ve el application de sus dos contextos, nada más.
+        // PER-2: un puente ve el application de sus dos contextos y el dominio de
+        // su consumidor (implementa un puerto que habla en ese dominio); el
+        // dominio del proveedor, nunca.
         (Bridge, Application) => from.bridge.as_ref().is_some_and(|(consumer, provider)| {
             to.context.as_deref() == Some(consumer) || to.context.as_deref() == Some(provider)
         }),
+        (Bridge, Domain) => from
+            .bridge
+            .as_ref()
+            .is_some_and(|(consumer, _)| to.context.as_deref() == Some(consumer)),
         (Edge, _) => false,
         (Bootstrap, _) => true,
         _ => false,
@@ -92,10 +98,10 @@ fn hex_1_dependencies_point_inward() {
     );
 }
 
-/// PER-2: un puente (`bridges/{consumidor}-{proveedor}`) ve el kernel y el
-/// application de sus dos contextos. El dominio del proveedor, el application
-/// de un tercer contexto y una infraestructura, no; y nadie depende de un
-/// puente, salvo el composition root.
+/// PER-2: un puente (`bridges/{consumidor}-{proveedor}`) ve el kernel, el
+/// application de sus dos contextos y el dominio de su consumidor. El dominio
+/// del proveedor, el application de un tercer contexto y una infraestructura,
+/// no; y nadie depende de un puente, salvo el composition root.
 #[test]
 fn per_2_bridges_see_only_their_two_applications() {
     let fixture =

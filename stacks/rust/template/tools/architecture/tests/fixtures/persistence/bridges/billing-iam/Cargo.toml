@@ -1,10 +1,12 @@
 [package]
 name = "bridges-billing-iam"
 
-# PER-2: ve los dos application; el dominio del proveedor, el application de
-# un tercer contexto y una infraestructura, no.
+# PER-2: ve los dos application y el dominio de su consumidor (`billing`); el
+# dominio del proveedor, el application de un tercer contexto y una
+# infraestructura, no.
 [dependencies]
 kernel.workspace = true
+billing-domain.workspace = true
 billing-application.workspace = true
 iam-application.workspace = true
 iam-domain.workspace = true
