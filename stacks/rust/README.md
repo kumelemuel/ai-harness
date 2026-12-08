@@ -576,12 +576,20 @@ communities_application::community_repository_contract! {
   runtime; `on_runtime` es el runtime compartido de varios hilos de «Baterías de
   contrato», porque el caso concurrente llama a `run` desde varios hilos.
 - **Aislamiento.** Los tests corren en paralelo y repiten slugs: cada `new_adapter` crea
-  una base nueva (`fresh_database`: `CREATE DATABASE test_{uuid}` sobre un contenedor que
-  se levanta una vez por proceso) o un esquema propio. Nunca una base compartida entre
-  casos.
-- Lo propio de la tecnología que la batería no cubre (la migración aplicada sobre una base
-  con datos, el nombre del índice que se traduce a `SlugTaken`) va en tests del mismo
-  crate, también ignorados.
+  una base nueva (`fresh_database`: `CREATE DATABASE test_{segundos}_{pid}_{n}`), o un
+  esquema propio. Nunca una base compartida entre casos.
+- **El contenedor** (`tests/common/mod.rs`): uno solo, con la versión que se despliega
+  (`postgres:16-alpine`) y **reutilizado entre corridas** (`ReuseDirective::Always`, feature
+  `reusable-containers` de `testcontainers`, experimental). El contenedor vive en un
+  `static`, que Rust nunca destruye: sin reutilizarlo, cada corrida dejaría uno corriendo.
+  Al levantarlo se borran las bases de prueba de más de una hora. Se borra a mano con
+  `docker rm -f $(docker ps -aq --filter label=org.testcontainers.managed-by=testcontainers)`;
+  en el CI, el runner se descarta.
+- Lo propio de la tecnología que la batería no cubre va en tests del mismo crate, también
+  ignorados: en la plantilla, `tests/corrupt_data.rs` (una fila que ya no pasa sus value
+  objects es `Fault`, sin el valor en el detalle). El índice que se traduce a `SlugTaken`
+  ya lo fija la batería (`insert_with_a_taken_slug_is_slug_taken` e
+  `insert_with_an_existing_id_is_a_fault`).
 
 ### Postgres
 

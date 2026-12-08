@@ -32,7 +32,7 @@ previa. No hay transacciones de más de un agregado. El historial de eventos de
 agregado: se decide aparte.
 
 **Supuestos.** Menos de 100 000 comunidades y menos de 50 altas por minuto el
-primer año; un esquema que cambia poco.
+primer año; un esquema que cambia poco (pocas migraciones).
 
 ### Objetivos que no vienen del dominio
 
@@ -43,7 +43,7 @@ primer año; un esquema que cambia poco.
 
 ## Decisión
 
-`communities` persiste en PostgreSQL, en `contexts/communities/infrastructure-postgres`
+`communities` persiste en PostgreSQL 16, en `contexts/communities/infrastructure-postgres`
 (`PostgresCommunityAdapter`), con migraciones versionadas embebidas, queries
 comprobadas en ejecución y la unicidad del slug en un índice único con nombre
 (`communities_slug_key`). El adaptador en memoria se queda para desarrollo
@@ -53,13 +53,22 @@ local y tests HTTP; el composition root elige con `COMMUNITIES_STORE`.
 
 | Alternativa | A favor | En contra | Por qué no |
 |---|---|---|---|
-| MongoDB | El agregado es un documento chico que se lee entero | La unicidad exige un índice creado al arrancar y distinguir el índice que chocó; los reportes futuros (altas por mes) son más naturales en SQL | Nada del dominio lo pide, y el ejemplo de la plantilla gana con un índice único declarativo |
+| MongoDB | El agregado es un documento chico que se lee entero | La unicidad exige un índice creado al arrancar y distinguir qué índice chocó | El objetivo de ejemplo pide un índice único declarativo en una migración versionada |
 | Solo en memoria | Sin infraestructura ni costo de compilación | No persiste; no muestra la garantía del almacén | No sirve como ejemplo de persistencia real |
+
+## Tensiones
+
+La forma de los datos (un agregado chico, sin relaciones, que se lee y se
+escribe entero por su clave) tira a un almacén de documentos o, con el volumen
+supuesto, a seguir en memoria. Decide el objetivo de ejemplo, no el dominio. Se
+acepta un esquema rígido que el dominio todavía no necesita; lo vigila el
+disparador de migraciones.
 
 ## Consecuencias
 
-- **Lo que se gana:** la unicidad del slug la garantiza la base; el ejemplo
-  ejercita las reglas `per_1_*` y `per_4_*` sobre un crate real.
+- **Lo que se gana:** persistencia real con la unicidad del slug en un índice
+  declarado en una migración; el ejemplo ejercita las reglas `per_1_*` y
+  `per_4_*` y la batería contra un contenedor sobre un crate real.
 - **Lo que cuesta:** el grafo del workspace pasa de 121 a 327 paquetes y la
   compilación en frío de unos 11 a unos 22 s; un job de CI con Docker para la
   batería; la variable `COMMUNITIES_STORE` obligatoria al arrancar.
@@ -73,5 +82,6 @@ local y tests HTTP; el composition root elige con `COMMUNITIES_STORE`.
 |---|---|---|---|
 | Comunidades guardadas | `SELECT count(*) FROM communities` | > 100 000 | Índices, particionado o la base del contexto |
 | Altas por minuto | Métricas del endpoint de creación | > 50 sostenidas una semana | Contención en el índice del slug |
+| Migraciones nuevas | `infrastructure-postgres/migrations/` | Más de 3 en un trimestre | Si el esquema rígido frena al dominio (evolución del esquema) |
 | Un caso de uso escribe más de un agregado | Revisión de un PR | El primero | `UnitOfWork` y outbox (guía del stack) |
 | El ejemplo deja de ser necesario | Una versión del harness sin la plantilla Rust como ejemplo de persistencia | La primera | Si el contexto vuelve a solo memoria |

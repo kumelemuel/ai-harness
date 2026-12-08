@@ -23,6 +23,7 @@ pub trait CommunityRepository: Send + Sync {
         community: &'a Community,
     ) -> BoxFuture<'a, Result<CommunityInsertion, Fault>>;
 
-    /// Actualización: reemplaza la comunidad con el mismo id.
+    /// Actualización de la comunidad con el mismo id. El slug es inmutable:
+    /// `save` conserva el guardado (cambiarlo saltaría la unicidad de `insert`).
     fn save<'a>(&'a self, community: &'a Community) -> BoxFuture<'a, Result<(), Fault>>;
 }

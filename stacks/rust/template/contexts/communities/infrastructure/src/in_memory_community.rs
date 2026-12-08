@@ -58,7 +58,14 @@ impl CommunityRepository for InMemoryCommunityAdapter {
     fn save<'a>(&'a self, community: &'a Community) -> BoxFuture<'a, Result<(), Fault>> {
         let result = self.store().map(|mut store| {
             if let Some(existing) = store.get_mut(community.id()) {
-                *existing = community.clone();
+                // El slug no cambia en una actualización (contrato, PER-3).
+                *existing = Community::restore(
+                    community.id().clone(),
+                    community.owner().clone(),
+                    existing.slug().clone(),
+                    community.name().clone(),
+                    community.is_public(),
+                );
             }
         });
         Box::pin(ready(result))

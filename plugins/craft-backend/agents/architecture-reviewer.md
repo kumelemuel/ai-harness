@@ -27,7 +27,9 @@ arquitectura:
    validaciones de campos o transiciones de estado en handlers o adaptadores.
    Un servicio de dominio con estado, que recibe un puerto o que hace E/S. Un
    evento que arma el handler en vez de tomarlo del agregado, que se publica
-   antes de guardar o que se persiste con el agregado.
+   antes de guardar o que se persiste con el agregado. Un handler que llama a
+   `restore` (reconstituir es del adaptador de persistencia) para saltarse
+   `create`, sus reglas de alta y su evento.
 2. **ERR-3: semántica de adaptadores.** Rechazos de negocio convertidos en error
    o excepción; adaptadores que devuelven errores pensados para el transporte.
    Un caso de uso que falla o revierte por un colaborador llamado después de

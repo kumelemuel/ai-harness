@@ -39,6 +39,9 @@ tokio = "1"
 # Sin TLS en la plantilla; una base remota agrega "tls-rustls".
 sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "macros"] }
 testcontainers-modules = { version = "0.11", features = ["postgres"] }
+# Un contenedor reutilizado entre corridas (feature experimental de 0.23): un
+# `static` nunca se destruye, así que sin reutilizar quedaría uno por corrida.
+testcontainers = { version = "0.23", features = ["reusable-containers"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.6", features = ["catch-panic"] }
 uuid = { version = "1", features = ["v4"] }

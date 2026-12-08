@@ -152,7 +152,14 @@ impl CommunityRepository for FakeCommunityAdapter {
                 .lock()
                 .expect("invariante: fake sin envenenar");
             if let Some(existing) = communities.iter_mut().find(|c| c.id() == community.id()) {
-                *existing = community.clone();
+                // El slug no cambia en una actualización (contrato).
+                *existing = Community::restore(
+                    community.id().clone(),
+                    community.owner().clone(),
+                    existing.slug().clone(),
+                    community.name().clone(),
+                    community.is_public(),
+                );
             }
         });
         Box::pin(ready(result))
