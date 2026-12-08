@@ -241,6 +241,9 @@ pub async fn the_slug_belongs_to_the_winner<R: CommunityRepository>(
 ///   evalúa en un módulo hijo del que invoca la macro (`use super::*`), y
 ///   siempre dentro de un future que ejecuta `run`: un adaptador con IO real
 ///   puede crear su pool ahí, en su runtime.
+/// - `attributes` (opcional): atributos para cada test generado. Una batería
+///   contra una base en un contenedor lleva `attributes: [ignore = "…"]` y
+///   corre con `-- --ignored` (README del stack, «Persistencia»).
 /// - `run`: cómo ejecutar cada future (`block_on`, o un runtime real). El caso
 ///   concurrente lo llama desde varios hilos a la vez: un adaptador con IO
 ///   real le pasa una función que entra a un runtime compartido.
@@ -249,12 +252,24 @@ pub async fn the_slug_belongs_to_the_winner<R: CommunityRepository>(
 #[macro_export]
 macro_rules! community_repository_contract {
     (new_adapter: $new_adapter:expr, run: $run:expr $(,)?) => {
+        $crate::community_repository_contract! {
+            new_adapter: $new_adapter,
+            run: $run,
+            attributes: [],
+        }
+    };
+    (
+        new_adapter: $new_adapter:expr,
+        run: $run:expr,
+        attributes: [$($attribute:meta),* $(,)?] $(,)?
+    ) => {
         mod community_repository_contract {
             #[allow(unused_imports)]
             use super::*;
             use $crate::testing::contracts::community_repository as contract;
 
             #[test]
+            $(#[$attribute])*
             fn finds_an_inserted_community_by_slug() {
                 ($run)(contract::finds_an_inserted_community_by_slug(|| {
                     $new_adapter
@@ -262,11 +277,13 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn unknown_slug_is_none_not_an_error() {
                 ($run)(contract::unknown_slug_is_none_not_an_error(|| $new_adapter));
             }
 
             #[test]
+            $(#[$attribute])*
             fn find_by_slug_matches_the_whole_slug() {
                 ($run)(contract::find_by_slug_matches_the_whole_slug(|| {
                     $new_adapter
@@ -274,6 +291,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn finds_each_community_by_its_own_slug() {
                 ($run)(contract::finds_each_community_by_its_own_slug(|| {
                     $new_adapter
@@ -281,6 +299,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn insert_with_a_free_slug_is_inserted() {
                 ($run)(contract::insert_with_a_free_slug_is_inserted(|| {
                     $new_adapter
@@ -288,6 +307,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn insert_with_a_taken_slug_is_slug_taken() {
                 ($run)(contract::insert_with_a_taken_slug_is_slug_taken(|| {
                     $new_adapter
@@ -295,6 +315,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn insert_with_an_existing_id_is_a_fault() {
                 ($run)(contract::insert_with_an_existing_id_is_a_fault(|| {
                     $new_adapter
@@ -302,6 +323,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn save_replaces_the_community_with_the_same_id() {
                 ($run)(contract::save_replaces_the_community_with_the_same_id(
                     || $new_adapter,
@@ -309,6 +331,7 @@ macro_rules! community_repository_contract {
             }
 
             #[test]
+            $(#[$attribute])*
             fn save_does_not_create_an_unknown_community() {
                 ($run)(contract::save_does_not_create_an_unknown_community(|| {
                     $new_adapter
@@ -318,6 +341,7 @@ macro_rules! community_repository_contract {
             /// PER-3: en cada ronda, altas concurrentes del mismo slug en hilos
             /// reales, soltadas a la vez por una barrera.
             #[test]
+            $(#[$attribute])*
             fn concurrent_inserts_of_a_slug_keep_one() {
                 let adapter = ($run)(async { $new_adapter });
                 for round in 0..contract::ROUNDS {
