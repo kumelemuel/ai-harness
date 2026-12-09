@@ -186,6 +186,35 @@ class Copy(unittest.TestCase):
             self.assertGreater(copied.stat().st_mtime, before)
 
 
+class EnvironmentNote(unittest.TestCase):
+    """Las katas corren en `dontAsk`, sin un usuario que apruebe: la nota le dice
+    al agente cómo seguir ante una denegación, igual en todas las
+    configuraciones. `--no-environment-note` la quita, para medirla."""
+
+    def kata(self) -> "run_evals.Kata":
+        return run_evals.load_kata(FIXTURES / "kata_valid")
+
+    def test_every_session_gets_the_note(self) -> None:
+        command = run_evals.claude_command(self.kata(), "m", 1.0)
+        index = command.index("--append-system-prompt")
+        self.assertEqual(command[index + 1], run_evals.ENVIRONMENT_NOTE)
+
+    def test_the_note_names_the_denied_shapes_and_the_way_out(self) -> None:
+        note = run_evals.ENVIRONMENT_NOTE
+        for hint in ("{a,b}", "..", "||", "Read", "Grep", "no te detengas"):
+            self.assertIn(hint, note)
+
+    def test_it_can_be_left_out(self) -> None:
+        command = run_evals.claude_command(self.kata(), "m", 1.0, environment_note=False)
+        self.assertNotIn("--append-system-prompt", command)
+
+    def test_the_flag_turns_it_off(self) -> None:
+        args = run_evals.build_parser().parse_args(["run", "--model", "m", "--label", "l", "--no-environment-note"])
+        self.assertFalse(args.environment_note)
+        args = run_evals.build_parser().parse_args(["run", "--model", "m", "--label", "l"])
+        self.assertTrue(args.environment_note)
+
+
 class TemplateFromRef(unittest.TestCase):
     """`--template-from-ref`: la plantilla sale de la copia de `--harness-ref`,
     para medir un cambio de plantilla contra la anterior."""
