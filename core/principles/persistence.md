@@ -57,7 +57,7 @@ Una lectura antes de escribir se admite como optimización (fallar rápido, no l
 
 **Violaciones típicas.** Un handler que hace `find_by_slug` y, si no hay nada, `save`, sin índice único detrás. Un adaptador que deja pasar la violación de unicidad como `Fault` (un 500 en vez de un 409). Un adaptador en memoria que compara y guarda en dos bloqueos distintos.
 
-**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad la comprueba la batería de contrato de cada puerto con unicidad (TDD-2); que cada una tenga sus casos de duplicado y de concurrencia está pendiente de un test de arquitectura.
+**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad la comprueba la batería de contrato de cada puerto con unicidad (TDD-2); que cada una tenga sus casos de duplicado y de concurrencia lo verifica un test de arquitectura (en Rust, `tests/contracts.rs::per_3_*`).
 
 ---
 

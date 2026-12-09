@@ -30,6 +30,8 @@ struct Port {
     file: PathBuf,
     contracts: Option<PathBuf>,
     fallible: bool,
+    /// Declara un alta (`insert`): su batería cubre la unicidad (PER-3).
+    inserts: bool,
 }
 
 /// Traits de `items`, también dentro de módulos en línea, salvo los de test.
@@ -92,6 +94,9 @@ fn outbound_ports(all: &[Crate]) -> BTreeMap<String, Vec<Port>> {
                     file: file.clone(),
                     contracts: contracts.clone(),
                     fallible: is_fallible(t),
+                    inserts: t.items.iter().any(
+                        |item| matches!(item, syn::TraitItem::Fn(f) if f.sig.ident == "insert"),
+                    ),
                 });
             }
         }
@@ -652,5 +657,108 @@ fn tdd_2_testing_modules_are_checked_in_layered_contexts() {
             format!("contexts/iam/domain/src/lib.rs:14: {rule}"),
         ],
         "{violations:#?}"
+    );
+}
+
+/// Nombres de cada `fn` en los tokens, también dentro de macros.
+fn fn_names(tokens: proc_macro2::TokenStream, found: &mut Vec<String>) {
+    let mut after_fn = false;
+    for token in tokens {
+        match token {
+            proc_macro2::TokenTree::Ident(ident) => {
+                if after_fn {
+                    found.push(ident.to_string());
+                }
+                after_fn = ident == "fn";
+            }
+            proc_macro2::TokenTree::Group(group) => {
+                fn_names(group.stream(), found);
+                after_fn = false;
+            }
+            _ => after_fn = false,
+        }
+    }
+}
+
+/// Casos de unicidad que faltan en la batería de cada puerto con `insert`. Una
+/// batería que falta la reporta `tdd_2_outbound_ports_have_a_contract_battery`.
+fn uniqueness_case_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    let mut violations = Vec::new();
+    let mut count = 0;
+    for (name, declared) in &outbound_ports(all) {
+        for port in declared.iter().filter(|p| p.inserts) {
+            count += 1;
+            let battery = port
+                .contracts
+                .as_ref()
+                .map(|d| d.join(format!("{}.rs", snake_case(name))))
+                .filter(|b| b.is_file());
+            let Some(battery) = battery else {
+                continue;
+            };
+            // Los casos son `fn` del archivo y también los `#[test]` que genera
+            // la macro (el concurrente vive solo en ella): todo `fn x` del texto.
+            let text = std::fs::read_to_string(&battery).expect("invariante: batería legible");
+            let tokens: proc_macro2::TokenStream =
+                text.parse().expect("invariante: tokens válidos");
+            let mut cases = Vec::new();
+            fn_names(tokens, &mut cases);
+            let has = |words: &[&str]| cases.iter().any(|c| words.iter().any(|w| c.contains(w)));
+            for (words, what) in [
+                (
+                    &["taken", "already_exists", "duplicate"][..],
+                    "un caso de alta duplicada \
+                  (`taken`, `already_exists` o `duplicate` en el nombre)",
+                ),
+                (
+                    &["concurrent"][..],
+                    "un caso de altas concurrentes (`concurrent` en el nombre)",
+                ),
+            ] {
+                if !has(words) {
+                    violations.push(format!(
+                        "{}: `{name}` tiene `insert` y su batería no tiene {what}",
+                        relative(&port.file)
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    (violations, count)
+}
+
+/// PER-3: la batería de un puerto con `insert` tiene un caso de alta duplicada
+/// (su nombre dice `taken`, `already_exists` o `duplicate`) y uno de altas
+/// concurrentes (`concurrent`): la unicidad la garantiza el almacén, y solo
+/// esos casos lo comprueban en cada adaptador.
+#[test]
+fn per_3_insert_batteries_cover_duplicates_and_concurrency() {
+    let (violations, count) = uniqueness_case_violations(&crates());
+
+    assert_no_violations(
+        "per_3_insert_batteries_cover_duplicates_and_concurrency",
+        "PER-3: la batería de un puerto con `insert` tiene un caso de alta duplicada y uno de \
+         altas concurrentes",
+        &[("puertos salientes con insert", count)],
+        violations,
+    );
+}
+
+#[test]
+fn per_3_uniqueness_cases_are_checked_in_the_persistence_fixture() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence");
+
+    let (violations, count) = uniqueness_case_violations(&common::crates_at(&fixture));
+
+    assert_eq!(count, 1, "{violations:#?}");
+    assert_eq!(
+        violations,
+        [
+            "tools/architecture/tests/fixtures/persistence/contexts/billing/application/src/ports/\
+          outbound/invoice_repository.rs: `InvoiceRepository` tiene `insert` y su batería no tiene \
+          un caso de altas concurrentes (`concurrent` en el nombre)"
+        ]
     );
 }
