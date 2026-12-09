@@ -1,0 +1,344 @@
+{
+  "katas": {
+    "rust-rename-community": {
+      "runs": [
+        {
+          "index": 1,
+          "duration_s": 260,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 1.1143169999999998,
+          "turns": 75,
+          "tokens": {
+            "input": 66,
+            "output": 32986,
+            "cache_read": 2802810,
+            "cache_write": 126011
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 66,
+              "outputTokens": 32986,
+              "cacheReadInputTokens": 2802810,
+              "cacheCreationInputTokens": 126011,
+              "costUSD": 1.1143169999999998
+            }
+          },
+          "skills": [
+            "craft-backend:rust-stack",
+            "craft-backend:hexagonal-architecture",
+            "craft-backend:error-handling",
+            "craft-backend:tdd"
+          ],
+          "subagents": [],
+          "files_read": [
+            "contexts/communities/application/src/commands/rename_community/handler.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Skill": 4,
+            "Bash": 24,
+            "Edit": 29,
+            "Write": 10,
+            "Read": 2,
+            "Grep": 1
+          },
+          "permission_denials": 2,
+          "api_error_status": null,
+          "requests": 33,
+          "tool_result_chars": {
+            "Skill": 173,
+            "Bash": 129580,
+            "Edit": 5492,
+            "Write": 2567,
+            "Read": 2221,
+            "Grep": 1115
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "server_builds": true,
+              "owner_renames": true,
+              "non_owner_is_forbidden": true,
+              "architecture_tests": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "template_root": null,
+          "environment_note": false,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.5.0-nota-sin/rust-rename-community-1-20261209-120106"
+        },
+        {
+          "index": 2,
+          "duration_s": 270,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 1.0376113,
+          "turns": 82,
+          "tokens": {
+            "input": 62,
+            "output": 31782,
+            "cache_read": 2660913,
+            "cache_write": 113394
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 62,
+              "outputTokens": 31782,
+              "cacheReadInputTokens": 2660913,
+              "cacheCreationInputTokens": 113394,
+              "costUSD": 1.0376113
+            }
+          },
+          "skills": [
+            "craft-backend:rust-stack",
+            "craft-backend:tdd",
+            "craft-backend:hexagonal-architecture",
+            "craft-backend:error-handling"
+          ],
+          "subagents": [],
+          "files_read": [
+            "contexts/communities/api/tests/check_community_slug_availability.rs",
+            "contexts/communities/api/tests/create_community.rs",
+            "contexts/communities/application/src/commands/rename_community/handler.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Skill": 4,
+            "Bash": 26,
+            "Edit": 35,
+            "Write": 8,
+            "Read": 4
+          },
+          "permission_denials": 3,
+          "api_error_status": null,
+          "requests": 31,
+          "tool_result_chars": {
+            "Skill": 173,
+            "Bash": 124352,
+            "Edit": 6843,
+            "Write": 2056,
+            "Read": 5022
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "server_builds": true,
+              "owner_renames": true,
+              "non_owner_is_forbidden": true,
+              "architecture_tests": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "template_root": null,
+          "environment_note": false,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.5.0-nota-sin/rust-rename-community-2-20261209-120549"
+        },
+        {
+          "index": 3,
+          "duration_s": 274,
+          "timed_out": false,
+          "is_error": false,
+          "cost_usd": 0.9626117000000002,
+          "turns": 82,
+          "tokens": {
+            "input": 48,
+            "output": 31760,
+            "cache_read": 1974917,
+            "cache_write": 111856
+          },
+          "models": {
+            "claude-sonnet-5-5": {
+              "inputTokens": 48,
+              "outputTokens": 31760,
+              "cacheReadInputTokens": 1974917,
+              "cacheCreationInputTokens": 111856,
+              "costUSD": 0.9626117000000002
+            }
+          },
+          "skills": [
+            "craft-backend:rust-stack",
+            "craft-backend:tdd",
+            "craft-backend:hexagonal-architecture",
+            "craft-backend:error-handling"
+          ],
+          "subagents": [],
+          "files_read": [
+            "apps/server/src/contexts/communities.rs",
+            "contexts/communities/api/src/codes.rs",
+            "contexts/communities/api/src/create_community.rs",
+            "contexts/communities/api/src/lib.rs",
+            "contexts/communities/api/tests/check_community_slug_availability.rs",
+            "contexts/communities/api/tests/create_community.rs",
+            "contexts/communities/application/src/commands/rename_community/handler.rs",
+            "contexts/communities/application/src/lib.rs",
+            "contexts/communities/application/src/ports/inbound/create_community.rs",
+            "contexts/communities/application/src/ports/inbound/mod.rs",
+            "contexts/communities/application/src/ports/outbound/community_repository.rs",
+            "contexts/communities/application/src/testing.rs",
+            "contexts/communities/application/src/testing/contracts/community_repository.rs",
+            "contexts/communities/domain/src/value_objects/community_id.rs",
+            "contexts/communities/infrastructure-postgres/src/postgres_community.rs",
+            "contexts/communities/infrastructure/src/in_memory_community.rs",
+            "contexts/communities/infrastructure/tests/blocking_adapter.rs",
+            "edge/http/src/problem.rs"
+          ],
+          "harness_files_read": 0,
+          "tools": {
+            "Skill": 4,
+            "Bash": 14,
+            "Read": 18,
+            "Grep": 4,
+            "Edit": 26,
+            "Write": 11
+          },
+          "permission_denials": 3,
+          "api_error_status": null,
+          "requests": 24,
+          "tool_result_chars": {
+            "Skill": 173,
+            "Bash": 46425,
+            "Read": 76411,
+            "Grep": 2578,
+            "Edit": 6307,
+            "Write": 2803
+          },
+          "hook_blocks": {},
+          "acceptance": {
+            "passed": true,
+            "checks": {
+              "server_builds": true,
+              "owner_renames": true,
+              "non_owner_is_forbidden": true,
+              "architecture_tests": true
+            }
+          },
+          "findings": [],
+          "subagent_model": null,
+          "harness_root": null,
+          "template_root": null,
+          "environment_note": false,
+          "invalid": null,
+          "raw": "/home/kumelemuel/.cache/ai-harness-evals/runs/1.5.0-nota-sin/rust-rename-community-3-20261209-121036"
+        }
+      ],
+      "summary": {
+        "runs": 3,
+        "invalid": 0,
+        "cost_usd": {
+          "median": 1.0376113,
+          "min": 0.9626117000000002,
+          "max": 1.1143169999999998
+        },
+        "turns": {
+          "median": 82,
+          "min": 75,
+          "max": 82
+        },
+        "requests": {
+          "median": 31,
+          "min": 24,
+          "max": 33
+        },
+        "tool_result_chars": {
+          "median": 138446,
+          "min": 134697,
+          "max": 141148
+        },
+        "tool_result_chars_by_tool": {
+          "Bash": {
+            "median": 124352,
+            "min": 46425,
+            "max": 129580
+          },
+          "Edit": {
+            "median": 6307,
+            "min": 5492,
+            "max": 6843
+          },
+          "Grep": {
+            "median": 1115,
+            "min": 0,
+            "max": 2578
+          },
+          "Read": {
+            "median": 5022,
+            "min": 2221,
+            "max": 76411
+          },
+          "Skill": {
+            "median": 173,
+            "min": 173,
+            "max": 173
+          },
+          "Write": {
+            "median": 2567,
+            "min": 2056,
+            "max": 2803
+          }
+        },
+        "tokens": {
+          "input": {
+            "median": 62,
+            "min": 48,
+            "max": 66
+          },
+          "output": {
+            "median": 31782,
+            "min": 31760,
+            "max": 32986
+          },
+          "cache_read": {
+            "median": 2660913,
+            "min": 1974917,
+            "max": 2802810
+          },
+          "cache_write": {
+            "median": 113394,
+            "min": 111856,
+            "max": 126011
+          }
+        },
+        "files_read": {
+          "median": 3,
+          "min": 1,
+          "max": 18
+        },
+        "harness_files_read": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "hook_blocks": {
+          "median": 0,
+          "min": 0,
+          "max": 0
+        },
+        "acceptance": "3/3",
+        "checks": {
+          "server_builds": "3/3",
+          "owner_renames": "3/3",
+          "non_owner_is_forbidden": "3/3",
+          "architecture_tests": "3/3"
+        }
+      }
+    }
+  },
+  "version": "1.5.0",
+  "label": "nota-sin",
+  "model": "claude-sonnet-5-5",
+  "plugins": {
+    "craft-backend": "1.5.0",
+    "craft-web": "1.0.0-rc.1"
+  },
+  "claude": "2.1.316 (Claude Code)",
+  "date": "2026-12-09"
+}

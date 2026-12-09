@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.5.1 — 2026-12-09
+
+Plugins: `craft-backend` 1.5.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
+cambios).
+
+### Agregado
+- **Nota de entorno en las katas** (`run_evals.py`, `ENVIRONMENT_NOTE`): cada
+  sesión corre sin un usuario que apruebe, y ante una denegación el agente
+  reescribe el comando o usa las herramientas de archivo, y sigue. Las
+  denegaciones no venían del `cd`, sino de formas que Claude Code no verifica
+  en `dontAsk` (llaves, `..`, `||`, bucles, heredocs, lecturas fuera del
+  directorio de trabajo). Entre 1.2.0 y 1.5.0 hubo 102 en 54 corridas
+  válidas, y una corrida de 1.5.0 se detuvo con el diff vacío.
+  `--no-environment-note` quita la nota para medirla.
+
+### Cambiado
+- Desde aquí, todas las rondas corren con la nota. Las cifras absolutas no se
+  comparan con rondas anteriores: el agente lee más con Read y menos con `cat`
+  (más turnos y más "archivos leídos", por el mismo costo).
+
+### Katas
+- `rust-rename-community` (Sonnet 5.5, intercaladas, mismo harness; la única
+  variable es la nota). Con nota: 3/3, $0.99 ($0.97–$1.04), 92 turnos (87–95),
+  0, 1 y 0 denegaciones. Sin nota: 3/3, $1.04 ($0.96–$1.11), 82 turnos
+  (75–82), 2, 3 y 3 denegaciones.
+  - Denegaciones y turnos: los rangos no se solapan. Con la nota, el agente
+    hizo 28 a 32 llamadas a Read; sin ella, entre 14 y 26 a Bash.
+  - Costo: los rangos se solapan. Las corridas cortadas por el límite de uso
+    se repitieron con la misma etiqueta.
+
 ## 1.5.0 — 2026-12-08
 
 Plugins: `craft-backend` 1.5.0, `craft-web` 1.0.0-rc.1 (sin cambios).
