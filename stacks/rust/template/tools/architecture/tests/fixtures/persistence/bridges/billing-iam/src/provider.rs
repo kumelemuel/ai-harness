@@ -15,3 +15,16 @@ mod tests {
     // En un test, el doble del proveedor sí.
     use iam_application::testing::StubGetAccountProfileUseCase;
 }
+
+/// Un prefijo importado y un glob tampoco esconden lo que se nombra.
+use iam_application::ports;
+use iam_application::workflows::*;
+/// Un doble del proveedor fuera de un test es producción.
+use iam_application::testing::FakeAccountAdapter;
+/// El contrato de un caso de uso por su módulo: bien.
+use iam_application::queries::get_account_profile::GetAccountProfileQuery;
+
+pub fn more(_sessions: &dyn ports::outbound::SessionRepository, _query: GetAccountProfileQuery) {
+    let _ = OnboardAccountWorkflow::new;
+    let _ = FakeAccountAdapter::empty;
+}

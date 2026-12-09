@@ -2305,6 +2305,27 @@ fn hex_4_contracts_are_checked_in_legacy_contexts() {
     );
 }
 
+/// Lo que un puente no puede nombrar de `{proveedor}_application`: todo lo que
+/// no es el contrato de un caso de uso. Se admiten `ports::inbound`,
+/// `commands`/`queries` (salvo un `…Handler`) y `errors`; un prefijo todavía
+/// incompleto (`x::ports`) no se juzga: lo juzgan las rutas que lo usan.
+/// Devuelve la ruta mostrada hasta lo prohibido.
+fn forbidden_provider_path(path: &[String]) -> Option<String> {
+    let upto = |n: usize| path[..n.min(path.len())].join("::");
+    match path.get(1).map(String::as_str) {
+        None | Some("errors") => None,
+        Some("ports") => match path.get(2).map(String::as_str) {
+            None | Some("inbound") => None,
+            Some(_) => Some(upto(4)),
+        },
+        Some("commands" | "queries") => path
+            .iter()
+            .position(|s| s.ends_with("Handler"))
+            .map(|i| upto(i + 1)),
+        Some(_) => Some(upto(3)),
+    }
+}
+
 /// Usos del proveedor que un puente no puede hacer, y archivos revisados.
 fn bridge_provider_violations(all: &[Crate]) -> (Vec<String>, usize) {
     /// Rutas de un archivo (en `use` y en el código), con su línea.
@@ -2355,28 +2376,47 @@ fn bridge_provider_violations(all: &[Crate]) -> (Vec<String>, usize) {
                 continue;
             }
             files += 1;
+            // Nombres importados (`use x::ports;` → `ports` → `x::ports`) y globs,
+            // para expandir las rutas que empiezan por ellos.
+            let mut imported: std::collections::BTreeMap<String, Vec<String>> =
+                std::collections::BTreeMap::new();
+            let mut globs: Vec<Vec<String>> = Vec::new();
+            for item in &syntax.items {
+                if let syn::Item::Use(u) = item {
+                    for (leaf, local) in use_leaves(&u.tree) {
+                        match local {
+                            Some(name) => {
+                                imported.insert(name, leaf);
+                            }
+                            None => globs.push(leaf),
+                        }
+                    }
+                }
+            }
             let mut paths = Paths::default();
             paths.visit_file(&syntax);
             let mut seen = std::collections::BTreeSet::new();
             for (line, segments) in paths.0 {
-                if segments.first() != Some(&root)
-                    || test_lines.iter().any(|(a, b)| (*a..=*b).contains(&line))
-                {
+                if test_lines.iter().any(|(a, b)| (*a..=*b).contains(&line)) {
                     continue;
                 }
-                // Hasta el puerto saliente o el `Handler`: lo que el puente no ve.
-                let outbound = segments
-                    .windows(2)
-                    .position(|w| w == ["ports", "outbound"])
-                    .map(|i| (i + 3).min(segments.len()));
-                let handler = segments
+                let mut candidates = vec![segments.clone()];
+                // Una ruta que ya empieza en el proveedor no se expande.
+                if segments.len() > 1 && segments.first() != Some(&root) {
+                    if let Some(prefix) = imported.get(&segments[0]) {
+                        candidates.push([prefix.clone(), segments[1..].to_vec()].concat());
+                    }
+                    for glob in &globs {
+                        candidates.push([glob.clone(), segments.clone()].concat());
+                    }
+                }
+                let Some(shown) = candidates
                     .iter()
-                    .position(|s| s.ends_with("Handler"))
-                    .map(|i| i + 1);
-                let Some(end) = outbound.or(handler) else {
+                    .filter(|c| c.first() == Some(&root))
+                    .find_map(|c| forbidden_provider_path(c))
+                else {
                     continue;
                 };
-                let shown = segments[..end].join("::");
                 if seen.insert((line, shown.clone())) {
                     violations.push(format!(
                         "{}:{line}: {} nombra `{shown}` del proveedor `{provider}`: del \
@@ -2417,18 +2457,26 @@ fn per_2_bridge_provider_use_is_checked_in_the_persistence_fixture() {
 
     assert_eq!(files, 2, "{violations:#?}");
     let file = "tools/architecture/tests/fixtures/persistence/bridges/billing-iam/src/provider.rs";
+    let named = |line: u32, path: &str| {
+        format!(
+            "{file}:{line}: bridges-billing-iam nombra `{path}` del proveedor `iam`: del \
+             proveedor, solo el contrato del caso de uso"
+        )
+    };
+    let app = "iam_application";
     assert_eq!(
         violations,
         [
-            format!(
-                "{file}:10: bridges-billing-iam nombra \
-                 `iam_application::queries::get_account_profile::GetAccountProfileHandler` del \
-                 proveedor `iam`: del proveedor, solo el contrato del caso de uso"
+            named(
+                10,
+                &format!("{app}::queries::get_account_profile::GetAccountProfileHandler")
             ),
-            format!(
-                "{file}:6: bridges-billing-iam nombra `iam_application::ports::outbound::AccountRepository` \
-                 del proveedor `iam`: del proveedor, solo el contrato del caso de uso"
-            ),
+            named(21, &format!("{app}::workflows")),
+            named(23, &format!("{app}::testing::FakeAccountAdapter")),
+            named(27, &format!("{app}::ports::outbound::SessionRepository")),
+            named(28, &format!("{app}::workflows::OnboardAccountWorkflow")),
+            named(29, &format!("{app}::testing::FakeAccountAdapter")),
+            named(6, &format!("{app}::ports::outbound::AccountRepository")),
         ]
     );
 }

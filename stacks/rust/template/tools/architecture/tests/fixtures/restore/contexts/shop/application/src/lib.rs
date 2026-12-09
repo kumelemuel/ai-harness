@@ -20,3 +20,9 @@ mod tests {
         let _ = shop_domain::Order::restore();
     }
 }
+
+/// Como valor de función también reconstituye (el fixture no se compila: solo
+/// lo leen los tests).
+pub fn ship_all(stored: Option<()>) -> Option<Order> {
+    stored.map(Order::restore)
+}

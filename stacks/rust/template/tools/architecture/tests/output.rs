@@ -532,7 +532,8 @@ mod panics {
     }
 }
 
-/// Llamadas `X::restore(` (o `<ruta>::restore(`), con su línea. `Self::restore`
+/// Rutas `X::restore` (llamada o valor de función), con su línea. Cuenta el
+/// `restore` de cualquier tipo: es una heurística por nombre. `Self::restore`
 /// dentro del dominio no llega aquí: el dominio no se revisa.
 fn restore_calls(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
     let tokens: Vec<TokenTree> = tokens.into_iter().collect();
@@ -541,11 +542,9 @@ fn restore_calls(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
             TokenTree::Ident(ident) if ident == "restore" && i >= 3 => {
                 let is_path = matches!(&tokens[i - 1], TokenTree::Punct(p) if p.as_char() == ':')
                     && matches!(&tokens[i - 2], TokenTree::Punct(p) if p.as_char() == ':');
-                let called = matches!(
-                    tokens.get(i + 1),
-                    Some(TokenTree::Group(g)) if g.delimiter() == proc_macro2::Delimiter::Parenthesis
-                );
-                if is_path && called {
+                // Llamada (`X::restore(…)`) o valor de función (`.map(X::restore)`):
+                // las dos reconstituyen. La definición es `fn restore`, sin `::`.
+                if is_path {
                     let owner = match &tokens[i - 3] {
                         TokenTree::Ident(owner) => owner.to_string(),
                         _ => "…".to_string(),
@@ -604,12 +603,22 @@ fn hex_7_restore_is_checked_in_the_restore_fixture() {
 
     let (violations, _) = restore_violations(&crates_at(&fixture));
 
+    let tail = "reconstituir es del adaptador de persistencia; un caso de uso crea con `create`";
+    let base = "tools/architecture/tests/fixtures/restore";
+    let shop = "contexts/shop";
     assert_eq!(
         violations,
         [
-            "tools/architecture/tests/fixtures/restore/contexts/shop/application/src/lib.rs:5: \
-          `Order::restore` en shop-application (Application): reconstituir es del adaptador de \
-          persistencia; un caso de uso crea con `create`"
+            format!("{base}/{shop}/api/src/lib.rs:3: `Order::restore` en shop-api (Api): {tail}"),
+            format!(
+                "{base}/{shop}/application/src/lib.rs:27: `Order::restore` en shop-application \
+                 (Application): {tail}"
+            ),
+            format!(
+                "{base}/{shop}/application/src/lib.rs:5: `Order::restore` en shop-application \
+                 (Application): {tail}"
+            ),
+            format!("{base}/kernel/src/lib.rs:3: `Order::restore` en kernel (Kernel): {tail}"),
         ]
     );
 }

@@ -5,12 +5,12 @@ impl Order {
         Self
     }
 
-    /// La definición y su uso interno no cuentan: el dominio la declara.
+    /// La definición y su uso dentro del dominio no cuentan.
     pub fn restore() -> Self {
-        Self::restore_unchecked()
+        Self
     }
 
-    fn restore_unchecked() -> Self {
-        Self
+    pub fn copy(&self) -> Self {
+        Self::restore()
     }
 }

@@ -660,19 +660,33 @@ fn tdd_2_testing_modules_are_checked_in_layered_contexts() {
     );
 }
 
-/// Nombres de cada `fn` en los tokens, también dentro de macros.
-fn fn_names(tokens: proc_macro2::TokenStream, found: &mut Vec<String>) {
+/// Nombres de los `#[test]` (o `#[tokio::test]`) en los tokens, también los
+/// que genera una macro: el primer `fn` después del atributo.
+fn test_fn_names(tokens: proc_macro2::TokenStream, found: &mut Vec<String>) {
+    let tokens: Vec<proc_macro2::TokenTree> = tokens.into_iter().collect();
+    let mut pending_test = false;
     let mut after_fn = false;
-    for token in tokens {
+    for (i, token) in tokens.iter().enumerate() {
         match token {
+            proc_macro2::TokenTree::Punct(p) if p.as_char() == '#' => {
+                if let Some(proc_macro2::TokenTree::Group(g)) = tokens.get(i + 1) {
+                    let attr = g.stream().to_string().replace(' ', "");
+                    if attr == "test" || attr.ends_with("::test") {
+                        pending_test = true;
+                    }
+                }
+            }
             proc_macro2::TokenTree::Ident(ident) => {
-                if after_fn {
+                if after_fn && pending_test {
                     found.push(ident.to_string());
+                    pending_test = false;
                 }
                 after_fn = ident == "fn";
             }
             proc_macro2::TokenTree::Group(group) => {
-                fn_names(group.stream(), found);
+                if group.delimiter() != proc_macro2::Delimiter::Bracket {
+                    test_fn_names(group.stream(), found);
+                }
                 after_fn = false;
             }
             _ => after_fn = false,
@@ -696,13 +710,24 @@ fn uniqueness_case_violations(all: &[Crate]) -> (Vec<String>, usize) {
             let Some(battery) = battery else {
                 continue;
             };
-            // Los casos son `fn` del archivo y también los `#[test]` que genera
-            // la macro (el concurrente vive solo en ella): todo `fn x` del texto.
+            // Los casos son los `pub fn` de primer nivel (`pub async fn caso`) y
+            // los `#[test]` que genera la macro (el concurrente puede vivir solo
+            // en ella). Un helper privado no es un caso.
+            let syntax = parse(&battery);
+            let mut cases: Vec<String> = syntax
+                .items
+                .iter()
+                .filter_map(|item| match item {
+                    syn::Item::Fn(f) if matches!(f.vis, syn::Visibility::Public(_)) => {
+                        Some(f.sig.ident.to_string())
+                    }
+                    _ => None,
+                })
+                .collect();
             let text = std::fs::read_to_string(&battery).expect("invariante: batería legible");
             let tokens: proc_macro2::TokenStream =
                 text.parse().expect("invariante: tokens válidos");
-            let mut cases = Vec::new();
-            fn_names(tokens, &mut cases);
+            test_fn_names(tokens, &mut cases);
             let has = |words: &[&str]| cases.iter().any(|c| words.iter().any(|w| c.contains(w)));
             for (words, what) in [
                 (
@@ -752,7 +777,7 @@ fn per_3_uniqueness_cases_are_checked_in_the_persistence_fixture() {
 
     let (violations, count) = uniqueness_case_violations(&common::crates_at(&fixture));
 
-    assert_eq!(count, 1, "{violations:#?}");
+    assert_eq!(count, 2, "{violations:#?}");
     assert_eq!(
         violations,
         [
