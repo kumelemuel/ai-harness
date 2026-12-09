@@ -76,6 +76,21 @@ ALLOWED_TOOLS = [
     "Bash(grep *)", "Bash(rg *)", "Bash(wc *)", "Bash(mkdir *)", "Bash(sed -n *)",
 ]
 
+# Nota de entorno para cada sesión (`--append-system-prompt`). En `dontAsk`, Claude
+# Code deniega formas de shell que no puede verificar antes de correrlas, aunque
+# el comando esté en `ALLOWED_TOOLS`: llaves `{a,b}`, rutas con `..`, `||`,
+# bucles, heredocs y lecturas fuera del directorio de trabajo. Con un usuario,
+# este aprobaría o el agente preguntaría; aquí, sin la nota, el agente a veces
+# se detiene (1.5.0: una corrida con el diff vacío). Va igual en todas las
+# configuraciones, así que no cambia lo que se compara.
+ENVIRONMENT_NOTE = (
+    "Entorno de esta sesión: corres sin un usuario que apruebe permisos. Si una "
+    "llamada a Bash se deniega, no te detengas por eso: reescribe el comando sin "
+    "llaves {a,b}, sin rutas con .., sin || y sin bucles, uno por archivo si hace "
+    "falta, o usa Read, Glob y Grep para leer y Edit o Write para escribir. "
+    "Sigue con la tarea."
+)
+
 HOOK_LOG_VARS = ("CRAFT_BACKEND_HOOKS_LOG", "CRAFT_WEB_HOOKS_LOG")
 
 
@@ -558,7 +573,7 @@ def git(workdir: Path, *args: str) -> None:
 
 
 def claude_command(kata: Kata, model: str, budget: float,
-                   plugin_dirs: list[Path] | None = None) -> list[str]:
+                   plugin_dirs: list[Path] | None = None, environment_note: bool = True) -> list[str]:
     command = [
         "claude", "-p", kata.prompt,
         "--output-format", "stream-json", "--verbose",
@@ -568,6 +583,8 @@ def claude_command(kata: Kata, model: str, budget: float,
         "--no-session-persistence",
         "--max-budget-usd", str(budget),
     ]
+    if environment_note:
+        command += ["--append-system-prompt", ENVIRONMENT_NOTE]
     if kata.agent:
         command += ["--agent", kata.agent]
     for plugin_dir in plugin_dirs or []:
@@ -610,7 +627,7 @@ def kata_plugins(kata: Kata, harness_root: Path | None, subagent_model: str | No
 
 def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep: bool,
              subagent_model: str | None = None, harness_root: Path | None = None,
-             template_root: Path | None = None) -> dict:
+             template_root: Path | None = None, environment_note: bool = True) -> dict:
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     variant = f"{kata.name}@{subagent_model}" if subagent_model else kata.name
     run_dir = CACHE / "runs" / f"{harness_version()}-{label}" / f"{variant}-{index}-{stamp}"
@@ -642,7 +659,7 @@ def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     hook_log.write_text("", encoding="utf-8")
 
-    command = claude_command(kata, model, budget, plugin_dirs)
+    command = claude_command(kata, model, budget, plugin_dirs, environment_note)
     log(kata, index, f"agente ({model})")
     started = dt.datetime.now()
     stream_file = run_dir / "stream.jsonl"
@@ -698,6 +715,7 @@ def run_once(kata: Kata, index: int, model: str, label: str, budget: float, keep
         "subagent_model": subagent_model,
         "harness_root": str(harness_root) if harness_root else None,
         "template_root": str(template_root) if template_root else None,
+        "environment_note": environment_note,
         "invalid": _invalid_reason(kata, metrics),
         "raw": str(run_dir),
     }
@@ -862,7 +880,8 @@ def execute(jobs: list[tuple], runs: dict[str, list[dict]], args: argparse.Names
                         if getattr(args, "harness_ref", None) else None)
         template_root = harness_root if getattr(args, "template_from_ref", False) else None
         futures = {pool.submit(run_once, kata, index, args.model, args.label, args.budget, args.keep,
-                               submodel, harness_root, template_root): key
+                               submodel, harness_root, template_root,
+                               getattr(args, "environment_note", True)): key
                    for key, kata, index, submodel in jobs}
         for future in concurrent.futures.as_completed(futures):
             runs[futures[future]].append(future.result())
@@ -946,6 +965,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--harness-ref",
                      help="carga los plugins de la kata desde este commit (control de otra versión; "
                           "la plantilla sigue saliendo del clon, salvo con --template-from-ref)")
+    run.add_argument("--no-environment-note", dest="environment_note", action="store_false",
+                     help="sin la nota de entorno (ENVIRONMENT_NOTE): solo para medir su efecto")
     run.add_argument("--template-from-ref", action="store_true",
                      help="la plantilla también sale de --harness-ref: mide un cambio de plantilla "
                           "contra la anterior")

@@ -81,7 +81,13 @@ Por ejecución, el runner:
 3. Corre el `setup` (compilar, `npm ci`), que no cuenta en el consumo.
 4. Corre `claude -p` con `--output-format stream-json --verbose`, el modelo
    fijado, `--permission-mode dontAsk` y una lista cerrada de herramientas
-   permitidas (`ALLOWED_TOOLS` en el runner), sin `bypassPermissions`.
+   permitidas (`ALLOWED_TOOLS` en el runner), sin `bypassPermissions`, y una nota
+   de entorno (`ENVIRONMENT_NOTE`, `--append-system-prompt`). En `dontAsk`,
+   Claude Code deniega formas de shell que no puede verificar aunque el comando
+   esté permitido: llaves `{a,b}`, rutas con `..`, `||`, bucles, heredocs y
+   lecturas fuera del directorio de trabajo. La nota le dice al agente que
+   reescriba o use Read, Glob, Grep, Edit y Write y siga. Va en todas las
+   configuraciones; `--no-environment-note` la quita, solo para medirla.
 5. Copia `acceptance/` y la corre.
 
 Registra tokens de entrada, salida, lectura y escritura de caché, costo y
