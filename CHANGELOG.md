@@ -5,9 +5,10 @@
 Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).
 
 ### Agregado
-- **`restore` solo en los adaptadores de persistencia y en los tests**
-  (HEX-7, `hex_7_restore_only_in_persistence_adapters`): un handler que
-  reconstituye se salta `create` y su evento.
+- **`restore` fuera de la producción de application, api, borde y kernel**
+  (HEX-7, `hex_7_restore_only_in_persistence_adapters`): una llamada o un
+  valor de función (`.map(X::restore)`) en un handler se salta `create` y su
+  evento.
 - **Migraciones sin claves foráneas hacia otro contexto** (PER-2,
   `per_2_migrations_reference_only_their_own_tables`): cada `REFERENCES t`
   apunta a una tabla que crean las migraciones del mismo crate.
@@ -15,8 +16,9 @@ Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).
   `per_3_insert_batteries_cover_duplicates_and_concurrency`): un caso de alta
   duplicada y uno de altas concurrentes, también si viven dentro de la macro.
 - **Un puente usa solo el caso de uso del proveedor** (PER-2,
-  `per_2_bridges_use_only_the_provider_use_case`): ni sus puertos salientes
-  ni su `Handler`.
+  `per_2_bridges_use_only_the_provider_use_case`): una lista permitida
+  (`ports::inbound`, `commands`/`queries` sin `Handler`, `errors`), con los
+  prefijos importados y los globs resueltos.
 
 ### Cambiado
 - Para sincronizar desde `v1.5.1`: los cuatro tests nuevos, el fixture
