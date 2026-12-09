@@ -35,6 +35,15 @@ Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).
 - PER-3 (casos de duplicado y concurrencia en cada batería con `insert`): de
   `pendiente` a `test`.
 
+### Katas
+- Sonnet 5.5, con nota de entorno, intercaladas con `main` completo
+  (`--harness-ref main --template-from-ref`). 12 de 12 pasan.
+  - `rust-community-by-slug`: rama $0.54 ($0.45–$0.60), 43 turnos; control
+    $0.44 ($0.43–$0.50), 42 turnos.
+  - `rust-rename-community`: rama $0.91 ($0.87–$1.27), 83 turnos; control
+    $0.94 ($0.91–$0.99), 80 turnos.
+  - Los rangos se solapan en las dos katas: no hay efecto establecido.
+
 ## 1.5.1 — 2026-12-09
 
 Plugins: `craft-backend` 1.5.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
