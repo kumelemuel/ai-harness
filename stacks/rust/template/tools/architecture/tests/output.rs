@@ -243,9 +243,17 @@ fn unnamed_expects(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
 fn production_findings(
     find: fn(TokenStream, &mut Vec<(usize, String)>),
 ) -> (Vec<(String, usize, String)>, usize) {
+    production_findings_in(&crates(), find)
+}
+
+/// [`production_findings`] sobre unos crates dados (los tests lo usan con fixtures).
+fn production_findings_in(
+    all: &[Crate],
+    find: fn(TokenStream, &mut Vec<(usize, String)>),
+) -> (Vec<(String, usize, String)>, usize) {
     let mut findings = Vec::new();
     let mut checked = 0;
-    for krate in crates() {
+    for krate in all {
         let files = krate.files("src");
         let mut test_files: Vec<PathBuf> = Vec::new();
         let mut per_file = Vec::new();
@@ -522,4 +530,86 @@ mod panics {
             Vec::<String>::new()
         );
     }
+}
+
+/// Llamadas `X::restore(` (o `<ruta>::restore(`), con su línea. `Self::restore`
+/// dentro del dominio no llega aquí: el dominio no se revisa.
+fn restore_calls(tokens: TokenStream, found: &mut Vec<(usize, String)>) {
+    let tokens: Vec<TokenTree> = tokens.into_iter().collect();
+    for (i, token) in tokens.iter().enumerate() {
+        match token {
+            TokenTree::Ident(ident) if ident == "restore" && i >= 3 => {
+                let is_path = matches!(&tokens[i - 1], TokenTree::Punct(p) if p.as_char() == ':')
+                    && matches!(&tokens[i - 2], TokenTree::Punct(p) if p.as_char() == ':');
+                let called = matches!(
+                    tokens.get(i + 1),
+                    Some(TokenTree::Group(g)) if g.delimiter() == proc_macro2::Delimiter::Parenthesis
+                );
+                if is_path && called {
+                    let owner = match &tokens[i - 3] {
+                        TokenTree::Ident(owner) => owner.to_string(),
+                        _ => "…".to_string(),
+                    };
+                    found.push((ident.span().start().line, format!("{owner}::restore")));
+                }
+            }
+            TokenTree::Group(group) => restore_calls(group.stream(), found),
+            _ => {}
+        }
+    }
+}
+
+fn restore_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    let mut violations = Vec::new();
+    let mut checked = 0;
+    for krate in all
+        .iter()
+        .filter(|c| !matches!(c.layer, Layer::Infrastructure | Layer::Domain))
+    {
+        let (findings, files) = production_findings_in(std::slice::from_ref(krate), restore_calls);
+        checked += files;
+        violations.extend(findings.into_iter().map(|(file, line, call)| {
+            format!(
+                "{file}:{line}: `{call}` en {} ({:?}): reconstituir es del adaptador de \
+                 persistencia; un caso de uso crea con `create`",
+                krate.name, krate.layer
+            )
+        }));
+    }
+    violations.sort();
+    (violations, checked)
+}
+
+/// HEX-7: `restore` reconstituye sin reglas de alta ni eventos; solo lo llaman
+/// los adaptadores de persistencia (`infrastructure*`) y los tests y dobles.
+/// Desde un handler, se salta `create` y su evento.
+#[test]
+fn hex_7_restore_only_in_persistence_adapters() {
+    let (violations, checked) = restore_violations(&crates());
+
+    assert_no_violations(
+        "hex_7_restore_only_in_persistence_adapters",
+        "HEX-7: `restore` solo en los adaptadores de persistencia y en los tests y dobles",
+        &[(
+            "archivos de producción fuera de infrastructure y domain",
+            checked,
+        )],
+        violations,
+    );
+}
+
+#[test]
+fn hex_7_restore_is_checked_in_the_restore_fixture() {
+    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/restore");
+
+    let (violations, _) = restore_violations(&crates_at(&fixture));
+
+    assert_eq!(
+        violations,
+        [
+            "tools/architecture/tests/fixtures/restore/contexts/shop/application/src/lib.rs:5: \
+          `Order::restore` en shop-application (Application): reconstituir es del adaptador de \
+          persistencia; un caso de uso crea con `create`"
+        ]
+    );
 }
