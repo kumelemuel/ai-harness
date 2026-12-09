@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.6.0 — 2026-12-09
+
+Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Agregado
+- **`restore` solo en los adaptadores de persistencia y en los tests**
+  (HEX-7, `hex_7_restore_only_in_persistence_adapters`): un handler que
+  reconstituye se salta `create` y su evento.
+- **Migraciones sin claves foráneas hacia otro contexto** (PER-2,
+  `per_2_migrations_reference_only_their_own_tables`): cada `REFERENCES t`
+  apunta a una tabla que crean las migraciones del mismo crate.
+- **Baterías de puertos con `insert` con sus casos de unicidad** (PER-3,
+  `per_3_insert_batteries_cover_duplicates_and_concurrency`): un caso de alta
+  duplicada y uno de altas concurrentes, también si viven dentro de la macro.
+- **Un puente usa solo el caso de uso del proveedor** (PER-2,
+  `per_2_bridges_use_only_the_provider_use_case`): ni sus puertos salientes
+  ni su `Handler`.
+
+### Cambiado
+- Para sincronizar desde `v1.5.1`: los cuatro tests nuevos, el fixture
+  `tests/fixtures/restore/` y casos nuevos en `tests/fixtures/persistence/`.
+  No cambian claves de `baseline.txt`. Con `ARCH_REQUIRE_MATERIAL=1`, un
+  proyecto sin puentes, sin migraciones o sin puertos con `insert` necesita
+  la exención de material de cada uno de esos tres tests (kumenity, las
+  tres). La plantilla exime solo la de puentes: no tiene ninguno.
+
+### Filas que cambiaron de mecanismo
+- HEX-7 (`restore` solo en infraestructura y tests): de `pendiente` a `test`.
+- PER-2 (claves foráneas entre contextos): de `pendiente` a `test`.
+- PER-2 (el puente sin puertos salientes del proveedor): de `pendiente` a `test`.
+- PER-3 (casos de duplicado y concurrencia en cada batería con `insert`): de
+  `pendiente` a `test`.
+
 ## 1.5.1 — 2026-12-09
 
 Plugins: `craft-backend` 1.5.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
