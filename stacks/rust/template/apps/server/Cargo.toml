@@ -12,6 +12,7 @@ infrastructure-stderr.workspace = true
 infrastructure-uuid.workspace = true
 communities-application.workspace = true
 communities-infrastructure.workspace = true
+communities-infrastructure-postgres.workspace = true
 communities-api.workspace = true
 iam-application.workspace = true
 iam-infrastructure.workspace = true

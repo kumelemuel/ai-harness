@@ -174,6 +174,24 @@ pub async fn save_replaces_the_community_with_the_same_id<
     assert_eq!(find(&adapter, "rust-chile").await, Some(renamed));
 }
 
+/// `save` no cambia el slug: es inmutable una vez dado de alta, y cambiarlo
+/// pasaría por alto la unicidad que garantiza `insert` (PER-3). Actualiza el
+/// resto del agregado y conserva el slug guardado.
+pub async fn save_keeps_the_stored_slug<R: CommunityRepository, F: Future<Output = R>>(
+    new_adapter: impl Fn() -> F,
+) {
+    let adapter = new_adapter().await;
+    insert(&adapter, &named("c-1", "rust-chile", "Rust Chile")).await;
+
+    save(&adapter, &named("c-1", "rust-peru", "Rust en Chile")).await;
+
+    assert_eq!(
+        find(&adapter, "rust-chile").await,
+        Some(named("c-1", "rust-chile", "Rust en Chile"))
+    );
+    assert_eq!(find(&adapter, "rust-peru").await, None);
+}
+
 /// `save` no es un alta: con un id desconocido no crea nada (el alta, con su
 /// unicidad, es `insert`).
 pub async fn save_does_not_create_an_unknown_community<
@@ -329,6 +347,12 @@ macro_rules! community_repository_contract {
                 ($run)(contract::save_replaces_the_community_with_the_same_id(
                     || async { $new_adapter },
                 ));
+            }
+
+            #[test]
+            $(#[$attribute])*
+            fn save_keeps_the_stored_slug() {
+                ($run)(contract::save_keeps_the_stored_slug(|| async { $new_adapter }));
             }
 
             #[test]

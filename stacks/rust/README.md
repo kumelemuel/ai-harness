@@ -466,11 +466,12 @@ cada invocación.
 ## Persistencia (PER-1…PER-4)
 
 La decisión de qué base usa cada contexto la toma la skill `persistence-decision` y queda en
-un ADR (`docs/adr/`, PER-1). Esta sección dice cómo se implementa en Rust. En la plantilla ya
-están la unicidad en el almacén (`insert`), la batería con caso concurrente y sus
-`attributes`, y las reglas `per_*` de `tools/architecture`. El resto (los crates de
-tecnología, la selección por configuración, Mongo, los puentes y la outbox) es guía: los
-nombres de los ejemplos no existen en la plantilla.
+un ADR (`docs/adr/`, PER-1). Esta sección dice cómo se implementa en Rust. La plantilla trae
+el ejemplo de Postgres completo: `contexts/communities/infrastructure-postgres`
+(`PostgresCommunityAdapter`, su migración y su batería contra contenedor), su ADR
+(`docs/adr/0001-persistencia-communities.md`), la selección por configuración en
+`apps/server` y el job `rust-containers` del CI. Mongo, los puentes y la outbox son guía:
+los nombres de esos ejemplos no existen en la plantilla.
 
 ### Un crate por tecnología y contexto (PER-4)
 
@@ -485,18 +486,29 @@ contexts/communities/
 # contexts/communities/infrastructure-postgres/Cargo.toml
 [package]
 name = "communities-infrastructure-postgres"
-# version, edition, publish: workspace
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
 
+# Adaptadores de `communities` sobre PostgreSQL (PER-4): el único crate del
+# contexto que compila el driver. Su ADR: docs/adr/0001-persistencia-communities.md.
 [dependencies]
 kernel.workspace = true
 communities-domain.workspace = true
 communities-application.workspace = true
-sqlx = { workspace = true, features = ["postgres", "runtime-tokio", "tls-rustls", "migrate"] }
+sqlx.workspace = true
 
 [dev-dependencies]
 communities-application = { workspace = true, features = ["testing"] }
-testcontainers-modules = { workspace = true, features = ["postgres"] }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+testcontainers-modules.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true
+
+# Cargo.toml (raíz): las features, una vez
+# sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "macros"] }
+# testcontainers-modules = { version = "0.11", features = ["postgres"] }
 ```
 
 El dominio, `application`, sus tests y el adaptador en memoria no compilan el driver:
@@ -524,8 +536,8 @@ pub enum Store {
 }
 // COMMUNITIES_STORE=memory | postgres; con postgres, COMMUNITIES_DATABASE_URL obligatoria.
 
-// apps/server/src/contexts/communities.rs
-let repository: Arc<dyn CommunityRepository> = match &config.communities_store {
+// apps/server/src/contexts/communities.rs: `api(&config.communities_store, faults).await`
+let repository: Arc<dyn CommunityRepository> = match store {
     Store::Memory => Arc::new(InMemoryCommunityAdapter::default()),
     Store::Postgres { url } => Arc::new(PostgresCommunityAdapter::connect(url).await?),
 };
@@ -556,18 +568,28 @@ communities_application::community_repository_contract! {
 ```
 
 - `attributes: [ignore = …]`: `cargo test` informa la batería como ignorada (nunca la
-  salta en silencio) y el CI la corre con `-- --ignored` en un job con Docker. En local,
-  el mismo comando.
+  salta en silencio) y el job `rust-containers` del CI la corre con `-- --ignored` en
+  cada crate `*-infrastructure-*`, con Docker. En local, el mismo comando. Solo en esos
+  crates: en el resto, `#[ignore]` también marca los escenarios que un adaptador no puede
+  producir (los de `NoOpModerationAdapter`, ERR-3), que no se corren.
 - `new_adapter` se evalúa dentro de `run`, así que puede ser `async` y crear el pool en su
   runtime; `on_runtime` es el runtime compartido de varios hilos de «Baterías de
   contrato», porque el caso concurrente llama a `run` desde varios hilos.
 - **Aislamiento.** Los tests corren en paralelo y repiten slugs: cada `new_adapter` crea
-  una base nueva (`fresh_database`: `CREATE DATABASE test_{uuid}` sobre un contenedor que
-  se levanta una vez por proceso) o un esquema propio. Nunca una base compartida entre
-  casos.
-- Lo propio de la tecnología que la batería no cubre (la migración aplicada sobre una base
-  con datos, el nombre del índice que se traduce a `SlugTaken`) va en tests del mismo
-  crate, también ignorados.
+  una base nueva (`fresh_database`: `CREATE DATABASE test_{segundos}_{pid}_{n}`), o un
+  esquema propio. Nunca una base compartida entre casos.
+- **El contenedor** (`tests/common/mod.rs`): uno solo, con la versión que se despliega
+  (`postgres:16-alpine`) y **reutilizado entre corridas** (`ReuseDirective::Always`, feature
+  `reusable-containers` de `testcontainers`, experimental). El contenedor vive en un
+  `static`, que Rust nunca destruye: sin reutilizarlo, cada corrida dejaría uno corriendo.
+  Al levantarlo se borran las bases de prueba de más de una hora. Se borra a mano con
+  `docker rm -f $(docker ps -aq --filter label=org.testcontainers.managed-by=testcontainers)`;
+  en el CI, el runner se descarta.
+- Lo propio de la tecnología que la batería no cubre va en tests del mismo crate, también
+  ignorados: en la plantilla, `tests/corrupt_data.rs` (una fila que ya no pasa sus value
+  objects es `Fault`, sin el valor en el detalle). El índice que se traduce a `SlugTaken`
+  ya lo fija la batería (`insert_with_a_taken_slug_is_slug_taken` e
+  `insert_with_an_existing_id_is_a_fault`).
 
 ### Postgres
 
@@ -575,8 +597,8 @@ communities_application::community_repository_contract! {
   `{AAAAMMDDHHMMSS}_{qué}.sql`, embebidas con `sqlx::migrate!()` y aplicadas por `connect`.
   Una migración aplicada no se edita: se agrega otra. Cada contexto tiene las suyas, y
   ninguna crea una clave foránea hacia una tabla de otro contexto (PER-2).
-- **Queries comprobadas en ejecución** (`sqlx::query_as::<_, CommunityRow>(…)` con una fila
-  privada que deriva `FromRow`), no en compilación. La batería ejecuta cada query contra la
+- **Queries comprobadas en ejecución** (`sqlx::query_as` hacia una fila privada,
+  `CommunityRow`, con su `FromRow` escrito a mano), no en compilación. La batería ejecuta cada query contra la
   base real en el CI, así que una columna mal escrita falla igual; y el modo de
   compilación (`query!`) pide una base al compilar o mantener `.sqlx/` con
   `cargo sqlx prepare`, un paso que se desincroniza y que `cargo check -p <crate>` sin red no

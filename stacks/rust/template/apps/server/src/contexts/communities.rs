@@ -1,17 +1,25 @@
+use crate::config::Store;
 use communities_api::CommunitiesApi;
 use communities_application::commands::create_community::CreateCommunityHandler;
+use communities_application::ports::outbound::CommunityRepository;
 use communities_application::queries::check_community_slug_availability::CheckCommunitySlugAvailabilityHandler;
 use communities_application::subscribers::RecordCommunityHistorySubscriber;
 use communities_infrastructure::{
     InMemoryCommunityAdapter, InMemoryCommunityHistoryAdapter, InProcessCommunityEventAdapter,
     NoOpModerationAdapter,
 };
+use communities_infrastructure_postgres::PostgresCommunityAdapter;
 use infrastructure_uuid::UuidIdGeneratorAdapter;
-use kernel::FaultReporter;
+use kernel::{Fault, FaultReporter};
 use std::sync::Arc;
 
-pub fn api(faults: Arc<dyn FaultReporter>) -> CommunitiesApi {
-    let repository = Arc::new(InMemoryCommunityAdapter::default());
+/// Elige el adaptador del repositorio por configuración (`COMMUNITIES_STORE`).
+/// Un `Fault` aquí es de arranque: lo informa `main`.
+pub async fn api(store: &Store, faults: Arc<dyn FaultReporter>) -> Result<CommunitiesApi, Fault> {
+    let repository: Arc<dyn CommunityRepository> = match store {
+        Store::Memory => Arc::new(InMemoryCommunityAdapter::default()),
+        Store::Postgres { url } => Arc::new(PostgresCommunityAdapter::connect(url).await?),
+    };
     // Sin servicio de moderación real todavía: aprueba todo.
     let moderation = Arc::new(NoOpModerationAdapter);
     let ids = Arc::new(UuidIdGeneratorAdapter);
@@ -21,7 +29,7 @@ pub fn api(faults: Arc<dyn FaultReporter>) -> CommunitiesApi {
         RecordCommunityHistorySubscriber::new(history),
     )]));
 
-    CommunitiesApi {
+    Ok(CommunitiesApi {
         create_community: Arc::new(CreateCommunityHandler::new(
             repository.clone(),
             moderation,
@@ -32,5 +40,5 @@ pub fn api(faults: Arc<dyn FaultReporter>) -> CommunitiesApi {
             repository,
         )),
         faults,
-    }
+    })
 }

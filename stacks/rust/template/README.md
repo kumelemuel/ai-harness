@@ -2,15 +2,21 @@
 
 Workspace mínimo que materializa [`stacks/rust`](../README.md), con dos contextos:
 
-- `communities`: un comando (`create_community`) de punta a punta.
+- `communities`: un comando (`create_community`) de punta a punta, en memoria o en
+  PostgreSQL (`infrastructure-postgres`, su ADR en `docs/adr/`).
 - `iam`: una query (`verify_access_token`) y el middleware que protege las rutas de
   los demás contextos con un JWT HS256.
 
 ```sh
 cargo test --workspace                                  # todos en verde, incluidos los de arquitectura
 cargo clippy --workspace --all-targets -- -D warnings
-JWT_SECRET=dev-secret cargo run -p server               # obligatorio; BIND_ADDRESS=127.0.0.1:3000 por defecto
+JWT_SECRET=dev-secret COMMUNITIES_STORE=memory cargo run -p server   # las dos, obligatorias
+cargo test -p communities-infrastructure-postgres -- --ignored          # batería contra Postgres (Docker)
 ```
+
+`COMMUNITIES_STORE` no tiene valor por defecto: `memory`, o `postgres` con
+`COMMUNITIES_DATABASE_URL` (el servidor aplica las migraciones al arrancar).
+`BIND_ADDRESS` es `127.0.0.1:3000` por defecto.
 
 La plantilla no emite tokens (no hay inicio de sesión). Para probar, genera uno HS256
 con `sub` y `exp` y la misma clave:

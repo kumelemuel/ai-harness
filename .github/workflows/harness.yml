@@ -91,6 +91,37 @@ jobs:
         env:
           ARCH_REQUIRE_MATERIAL: "1"
 
+  # Las baterías de contrato contra una base real van con `#[ignore]` (necesitan
+  # Docker): `cargo test` las informa y este job las corre. El runner de Ubuntu
+  # trae Docker; testcontainers levanta un contenedor por proceso de test.
+  rust-containers:
+    name: Plantilla Rust, baterías contra contenedor
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: stacks/rust/template
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: stacks/rust/template
+      # Solo los crates de tecnología (`{ctx}-infrastructure-{tecnología}`): en el
+      # resto, `#[ignore]` también marca los escenarios que un adaptador no
+      # puede producir (un NoOp, ERR-3), que no se corren.
+      - name: Baterías ignoradas de los crates de tecnología
+        run: |
+          set -euo pipefail
+          pkgs=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name | select(test("-infrastructure-"))')
+          # Sin crates de tecnología, el job no correría nada y quedaría verde.
+          [ -n "$pkgs" ] || { echo "ningún crate *-infrastructure-*"; exit 1; }
+          echo "$pkgs" | grep -qx communities-infrastructure-postgres
+          for p in $pkgs; do
+            cargo test -p "$p" -- --ignored
+          done
+
   # Un lint nuevo llega a nightly unas 12 semanas antes que a stable. Los
   # proyectos que adoptan la plantilla suelen fijar un nightly (rustfmt con
   # opciones inestables) y copian tools/architecture tal cual: si la copia no

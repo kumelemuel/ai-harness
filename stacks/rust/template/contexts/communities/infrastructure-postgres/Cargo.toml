@@ -1,0 +1,22 @@
+[package]
+name = "communities-infrastructure-postgres"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Adaptadores de `communities` sobre PostgreSQL (PER-4): el único crate del
+# contexto que compila el driver. Su ADR: docs/adr/0001-persistencia-communities.md.
+[dependencies]
+kernel.workspace = true
+communities-domain.workspace = true
+communities-application.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+communities-application = { workspace = true, features = ["testing"] }
+testcontainers-modules.workspace = true
+testcontainers.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true

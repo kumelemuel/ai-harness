@@ -22,7 +22,17 @@ async fn main() {
     let faults: Arc<dyn FaultReporter> = Arc::new(StderrFaultReporterAdapter);
 
     let iam = contexts::iam::api(&config, faults.clone());
-    let communities = contexts::communities::api(faults.clone());
+    // Un error de arranque no es una falla de una petición: a stderr y termina,
+    // como la configuración (el `FaultReporter` es del manejador global).
+    let communities = contexts::communities::api(&config.communities_store, faults.clone())
+        .await
+        .unwrap_or_else(|fault| {
+            eprintln!(
+                "no se pudo abrir la persistencia de communities: {}",
+                fault.detail()
+            );
+            std::process::exit(1);
+        });
 
     // `iam` protege las rutas de los demás contextos sin que dependan de él.
     let protected = iam.protect(communities.protected());
