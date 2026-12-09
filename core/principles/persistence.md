@@ -39,7 +39,7 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Violaciones típicas.** Una migración de `communities` con `REFERENCES accounts(id)`. Un join a una tabla de otro contexto "porque está en la misma base". Copiar el nombre del dueño en la comunidad sin un evento que lo mantenga. Un adaptador que lee directo la tabla de otro contexto en vez de llamar a su caso de uso. Una transacción que escribe en dos contextos.
 
-**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos y las del puente las verifica un test de arquitectura (en Rust, `tests/dependencies.rs::hex_1_*` y `per_2_*`). Las claves foráneas hacia tablas que no crean las migraciones del mismo contexto están pendientes de test.
+**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos y las del puente las verifica un test de arquitectura (en Rust, `tests/dependencies.rs::hex_1_*` y `per_2_*`). Las claves foráneas hacia tablas que no crean las migraciones del mismo contexto las verifica un test sobre las migraciones (en Rust, `tests/persistence.rs::per_2_migrations_*`).
 
 ---
 

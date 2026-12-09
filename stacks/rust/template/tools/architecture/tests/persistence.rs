@@ -448,3 +448,107 @@ fn per_2_a_bridge_names_two_existing_contexts() {
         [("a".into(), "b-c".into()), ("a-b".into(), "c".into())]
     );
 }
+
+/// Palabras de un archivo SQL, en minúsculas, sin comentarios `--` ni comillas,
+/// separadas por espacios, paréntesis, comas y punto y coma.
+fn sql_words(text: &str) -> Vec<String> {
+    text.lines()
+        .map(|line| line.split("--").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['(', ')', ',', ';', '"'], " ")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Tablas que crea (`CREATE TABLE [IF NOT EXISTS] t`) y que referencia
+/// (`REFERENCES t`) una lista de palabras SQL.
+fn tables(words: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut created, mut referenced) = (Vec::new(), Vec::new());
+    for (i, word) in words.iter().enumerate() {
+        if word == "table" && i > 0 && words[i - 1] == "create" {
+            let skip = if words.get(i + 1).is_some_and(|w| w == "if") {
+                4
+            } else {
+                1
+            };
+            created.extend(words.get(i + skip).cloned());
+        }
+        if word == "references" {
+            referenced.extend(words.get(i + 1).cloned());
+        }
+    }
+    (created, referenced)
+}
+
+/// Violaciones de PER-2 en las migraciones y archivos de migración revisados.
+/// Las tablas propias se juntan de todas las migraciones del crate, en orden.
+fn foreign_key_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    let mut violations = Vec::new();
+    let mut files = 0;
+    for krate in all.iter().filter(|c| technology(c).is_some()) {
+        let Ok(entries) = std::fs::read_dir(krate.dir.join("migrations")) else {
+            continue;
+        };
+        let mut migrations: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|e| e == "sql"))
+            .collect();
+        migrations.sort();
+        let parsed: Vec<(PathBuf, Vec<String>, Vec<String>)> = migrations
+            .into_iter()
+            .map(|path| {
+                let text = std::fs::read_to_string(&path).expect("invariante: migración legible");
+                let (created, referenced) = tables(&sql_words(&text));
+                (path, created, referenced)
+            })
+            .collect();
+        let own: Vec<&String> = parsed.iter().flat_map(|(_, created, _)| created).collect();
+        for (path, _, referenced) in &parsed {
+            files += 1;
+            for table in referenced.iter().filter(|t| !own.contains(t)) {
+                violations.push(format!(
+                    "{}: {} referencia `{table}`, que no crean sus migraciones (PER-2: entre \
+                     contextos, solo identidad)",
+                    relative(path),
+                    krate.name
+                ));
+            }
+        }
+    }
+    violations.sort();
+    (violations, files)
+}
+
+#[test]
+fn per_2_migrations_reference_only_their_own_tables() {
+    let (violations, files) = foreign_key_violations(&crates());
+
+    assert_no_violations(
+        "per_2_migrations_reference_only_their_own_tables",
+        "PER-2: una migración de contexts/{ctx}/infrastructure-{tecnología} solo crea claves \
+         foráneas hacia tablas que crean las migraciones de ese mismo crate",
+        &[("archivos de migración", files)],
+        violations,
+    );
+}
+
+/// `iam` referencia su propia tabla (`accounts`) y la de otro contexto
+/// (`communities`).
+#[test]
+fn per_2_foreign_keys_are_checked_in_the_persistence_fixture() {
+    let (violations, files) = foreign_key_violations(&crates_at(&fixture()));
+
+    assert_eq!(files, 2, "{violations:#?}");
+    assert_eq!(
+        violations,
+        [
+            "tools/architecture/tests/fixtures/persistence/contexts/iam/infrastructure-postgres/\
+          migrations/20260102000000_link_communities.sql: iam-infrastructure-postgres referencia \
+          `communities`, que no crean sus migraciones (PER-2: entre contextos, solo identidad)"
+        ]
+    );
+}
