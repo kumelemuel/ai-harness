@@ -37,6 +37,21 @@ Plugins: `craft-backend` 1.5.0, `craft-web` 1.0.0-rc.1 (sin cambios).
 - Sin cambios en `tools/architecture` ni en `baseline.txt`. Para un proyecto
   adoptado, el ejemplo es la receta de su primer adaptador real.
 
+### Katas
+- Sonnet 5.5, intercaladas. El control es `main` completo, con plugin y
+  plantilla (`--harness-ref main --template-from-ref`, la primera medición
+  de un cambio de plantilla). Las corridas cortadas por el límite de uso se
+  repitieron con la misma etiqueta.
+  - `rust-community-by-slug`: rama 3/3, $0.56 ($0.46–$0.56), 50 turnos;
+    control 3/3, $0.53 ($0.45–$0.63), 52 turnos.
+  - `rust-rename-community`: rama 2/3, $0.96 ($0.37–$1.04), 72 turnos;
+    control 3/3, $0.99 ($0.97–$1.05), 78 turnos.
+  - La corrida fallida no es atribuible a 1.5.0. El allowlist del runner
+    (`dontAsk`) le denegó un `cd … && cat …` y el agente se detuvo antes de
+    escribir código: diff vacío, 20 turnos. Las doce corridas válidas tuvieron
+    una o dos denegaciones iguales, en las dos configuraciones; las otras
+    once siguieron. Los costos se solapan en las dos katas.
+
 ## 1.4.1 — 2026-12-08
 
 Plugins: `craft-backend` 1.4.0 (sin cambios), `craft-web` 1.0.0-rc.1 (sin
