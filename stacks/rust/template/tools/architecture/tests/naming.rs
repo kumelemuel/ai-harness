@@ -2304,3 +2304,131 @@ fn hex_4_contracts_are_checked_in_legacy_contexts() {
         "{violations:#?}"
     );
 }
+
+/// Usos del proveedor que un puente no puede hacer, y archivos revisados.
+fn bridge_provider_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    /// Rutas de un archivo (en `use` y en el código), con su línea.
+    #[derive(Default)]
+    struct Paths(Vec<(usize, Vec<String>)>);
+    impl<'ast> Visit<'ast> for Paths {
+        fn visit_path(&mut self, path: &'ast syn::Path) {
+            let segments = path.segments.iter().map(|s| s.ident.to_string()).collect();
+            let line = path
+                .segments
+                .first()
+                .map_or(0, |s| s.ident.span().start().line);
+            self.0.push((line, segments));
+            syn::visit::visit_path(self, path);
+        }
+        fn visit_item_use(&mut self, u: &'ast syn::ItemUse) {
+            let line = u.use_token.span.start().line;
+            for (leaf, _) in use_leaves(&u.tree) {
+                self.0.push((line, leaf));
+            }
+        }
+    }
+
+    let mut violations = Vec::new();
+    let mut files = 0;
+    for bridge in all.iter().filter(|c| c.layer == Layer::Bridge) {
+        let Some((_, provider)) = &bridge.bridge else {
+            continue;
+        };
+        let root = format!("{}_application", provider.replace('-', "_"));
+        let mut test_files: Vec<PathBuf> = Vec::new();
+        let mut parsed = Vec::new();
+        for path in bridge.files("src") {
+            let syntax = parse(&path);
+            let mut test_only = common::TestOnly {
+                file: &path,
+                lines: Vec::new(),
+                files: Vec::new(),
+                is_test: common::mentions_test,
+            };
+            let whole_file = syntax.attrs.iter().any(common::mentions_test);
+            test_only.visit_file(&syntax);
+            test_files.append(&mut test_only.files);
+            parsed.push((path.clone(), syntax, whole_file, test_only.lines));
+        }
+        for (path, syntax, whole_file, test_lines) in parsed {
+            if whole_file || test_files.iter().any(|t| path.starts_with(t)) {
+                continue;
+            }
+            files += 1;
+            let mut paths = Paths::default();
+            paths.visit_file(&syntax);
+            let mut seen = std::collections::BTreeSet::new();
+            for (line, segments) in paths.0 {
+                if segments.first() != Some(&root)
+                    || test_lines.iter().any(|(a, b)| (*a..=*b).contains(&line))
+                {
+                    continue;
+                }
+                // Hasta el puerto saliente o el `Handler`: lo que el puente no ve.
+                let outbound = segments
+                    .windows(2)
+                    .position(|w| w == ["ports", "outbound"])
+                    .map(|i| (i + 3).min(segments.len()));
+                let handler = segments
+                    .iter()
+                    .position(|s| s.ends_with("Handler"))
+                    .map(|i| i + 1);
+                let Some(end) = outbound.or(handler) else {
+                    continue;
+                };
+                let shown = segments[..end].join("::");
+                if seen.insert((line, shown.clone())) {
+                    violations.push(format!(
+                        "{}:{line}: {} nombra `{shown}` del proveedor `{provider}`: del \
+                         proveedor, solo el contrato del caso de uso",
+                        relative(&path),
+                        bridge.name
+                    ));
+                }
+            }
+        }
+    }
+    violations.sort();
+    (violations, files)
+}
+
+/// PER-2: del proveedor, un puente usa solo el contrato del caso de uso
+/// (`ports::inbound`, `Query`/`Command`, `Response`, `Error`). Sus puertos
+/// salientes o su `Handler` se saltarían el caso de uso. Cargo no lo impide:
+/// el puente declara el `application` del proveedor.
+#[test]
+fn per_2_bridges_use_only_the_provider_use_case() {
+    let (violations, files) = bridge_provider_violations(&crates());
+
+    assert_no_violations(
+        "per_2_bridges_use_only_the_provider_use_case",
+        "PER-2: un puente no nombra los puertos salientes ni los `Handler` de su proveedor",
+        &[("archivos de puentes", files)],
+        violations,
+    );
+}
+
+#[test]
+fn per_2_bridge_provider_use_is_checked_in_the_persistence_fixture() {
+    let fixture =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/persistence");
+
+    let (violations, files) = bridge_provider_violations(&common::crates_at(&fixture));
+
+    assert_eq!(files, 2, "{violations:#?}");
+    let file = "tools/architecture/tests/fixtures/persistence/bridges/billing-iam/src/provider.rs";
+    assert_eq!(
+        violations,
+        [
+            format!(
+                "{file}:10: bridges-billing-iam nombra \
+                 `iam_application::queries::get_account_profile::GetAccountProfileHandler` del \
+                 proveedor `iam`: del proveedor, solo el contrato del caso de uso"
+            ),
+            format!(
+                "{file}:6: bridges-billing-iam nombra `iam_application::ports::outbound::AccountRepository` \
+                 del proveedor `iam`: del proveedor, solo el contrato del caso de uso"
+            ),
+        ]
+    );
+}

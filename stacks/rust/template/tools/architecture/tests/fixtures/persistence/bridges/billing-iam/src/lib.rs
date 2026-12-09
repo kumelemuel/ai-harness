@@ -1,6 +1,8 @@
 //! HEX-5: el adaptador de un puente es de producción y vive aquí; un prefijo
 //! de doble, no.
 
+mod provider;
+
 use billing_application::ports::outbound::OwnerProfileClient;
 
 pub struct InProcessOwnerProfileAdapter;
