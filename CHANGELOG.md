@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.6.1 — 2026-12-10
+
+Plugins: `craft-backend` 1.6.1, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **La base de prueba de Postgres se levanta como servicio** (PER-3, TDD-2):
+  los tests de `communities-infrastructure-postgres` leen su URL de
+  `TEST_DATABASE_URL`. En el CI la levanta el servicio `postgres:16-alpine`
+  del job `rust-containers`; en local, un `docker run` documentado. Sin la
+  variable, cada test falla diciendo cómo levantarla. Sale testcontainers:
+  su contenedor vive en un `static` que Rust nunca destruye, y en 1.5.0 se
+  reutilizaba con una feature experimental. El grafo del workspace pasa de
+  334 a 242 paquetes. Sigue habiendo una base por caso
+  (`communities_test_{segundos}_{pid}_{n}`), y solo las de esa forma
+  exacta, de más de una hora, se borran: una base ajena del mismo servidor no
+  se toca. El job falla si falta la variable o si ningún test ignorado corre.
+
+### Katas
+- Sonnet 5.5, con nota de entorno, intercaladas con `main` completo
+  (`--template-from-ref`). 12 de 12 pasan.
+  - `rust-community-by-slug`: rama $0.60 ($0.57–$0.64), 49 turnos; control
+    $0.55 ($0.46–$0.74), 50 turnos. Se solapan.
+  - `rust-rename-community`: rama $1.05 ($1.04–$1.12), 94 turnos; control
+    $0.97 ($0.92–$0.99), 88 turnos. Los costos no se solapan (+$0.08 por
+    corrida), sin un mecanismo visible: ninguna corrida lee el harness, y el
+    uso de herramientas es parecido. Lo único que el agente ve distinto es
+    `tests/common/mod.rs` y un `Cargo.lock` más chico, ajenos a la tarea. Se
+    anota y se vuelve a mirar en la próxima ronda.
+
 ## 1.6.0 — 2026-12-09
 
 Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).

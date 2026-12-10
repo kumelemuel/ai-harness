@@ -264,7 +264,7 @@ no se convierte en `Fault`.
 | Kernel / dominio | `#[test]` puro | `#[cfg(test)] mod tests` en el mismo archivo |
 | Caso de uso | `CreateCommunityHandler::new(Arc::new(FakeCommunityAdapter::empty()), …)` + `block_on` | `handler.rs` |
 | Contrato del puerto | `community_repository_contract! { new_adapter: …, run: … }` y `moderation_gateway_contract! { new_adapter: \|scenario\| …, run: …, approves: …, rejects: …, unavailable: … }` contra el doble y contra cada adaptador | `application/src/testing.rs` (doble) y el archivo de cada adaptador |
-| Adaptador | La batería de contrato, más lo propio de su tecnología (Postgres con testcontainers o similar) | crate de infraestructura |
+| Adaptador | La batería de contrato, más lo propio de su tecnología (contra la base real, levantada como servicio: «Persistencia») | crate de infraestructura |
 | Transporte | `{Ctx}Api { … }.protected().oneshot(request)` con un `Stub{Verb}{Noun}UseCase` (o `Spy…` si el test afirma lo que recibió); la identidad se inyecta con `request.extension(AuthenticatedAccount { … })` | `contexts/{ctx}/api/tests/` |
 | Arquitectura | `cargo test -p architecture` | `tools/architecture/tests/` |
 
@@ -500,7 +500,6 @@ sqlx.workspace = true
 
 [dev-dependencies]
 communities-application = { workspace = true, features = ["testing"] }
-testcontainers-modules.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
 
 [lints]
@@ -508,7 +507,6 @@ workspace = true
 
 # Cargo.toml (raíz): las features, una vez
 # sqlx = { version = "0.8", default-features = false, features = ["postgres", "runtime-tokio", "migrate", "macros"] }
-# testcontainers-modules = { version = "0.11", features = ["postgres"] }
 ```
 
 El dominio, `application`, sus tests y el adaptador en memoria no compilan el driver:
@@ -555,7 +553,8 @@ segundo contexto falla al ver versiones que no conoce.
 ### Pruebas contra la base real
 
 La batería de contrato del puerto (con su caso concurrente, PER-3) corre también contra la
-base en un contenedor, sin volver lento el `cargo test` normal:
+base real, sin volver lento el `cargo test` normal. La base la levanta quien corre los
+tests, como un servicio, y su URL llega en `TEST_DATABASE_URL`:
 
 ```rust
 // infrastructure-postgres/tests/contract.rs
@@ -563,28 +562,41 @@ communities_application::community_repository_contract! {
     new_adapter: PostgresCommunityAdapter::connect(&fresh_database().await).await
         .expect("invariante: la base de prueba arranca"),
     run: on_runtime,
-    attributes: [ignore = "necesita Docker: cargo test -p communities-infrastructure-postgres -- --ignored"],
+    attributes: [ignore = "necesita Postgres: TEST_DATABASE_URL (tests/common/mod.rs)"],
 }
+```
+
+```sh
+docker run --rm -d --name communities-test-db -p 5432:5432 \
+  -e POSTGRES_PASSWORD=postgres postgres:16-alpine
+until docker exec communities-test-db pg_isready -q -U postgres; do sleep 1; done
+TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432 \
+  cargo test -p communities-infrastructure-postgres -- --ignored
+docker stop communities-test-db
 ```
 
 - `attributes: [ignore = …]`: `cargo test` informa la batería como ignorada (nunca la
   salta en silencio) y el job `rust-containers` del CI la corre con `-- --ignored` en
-  cada crate `*-infrastructure-*`, con Docker. En local, el mismo comando. Solo en esos
+  cada crate `*-infrastructure-*`, con Postgres como servicio del job. En local, el mismo
+  comando con la base levantada. Sin `TEST_DATABASE_URL`, cada test falla diciendo cómo
+  levantarla. Solo en esos
   crates: en el resto, `#[ignore]` también marca los escenarios que un adaptador no puede
   producir (los de `NoOpModerationAdapter`, ERR-3), que no se corren.
 - `new_adapter` se evalúa dentro de `run`, así que puede ser `async` y crear el pool en su
   runtime; `on_runtime` es el runtime compartido de varios hilos de «Baterías de
   contrato», porque el caso concurrente llama a `run` desde varios hilos.
 - **Aislamiento.** Los tests corren en paralelo y repiten slugs: cada `new_adapter` crea
-  una base nueva (`fresh_database`: `CREATE DATABASE test_{segundos}_{pid}_{n}`), o un
-  esquema propio. Nunca una base compartida entre casos.
-- **El contenedor** (`tests/common/mod.rs`): uno solo, con la versión que se despliega
-  (`postgres:16-alpine`) y **reutilizado entre corridas** (`ReuseDirective::Always`, feature
-  `reusable-containers` de `testcontainers`, experimental). El contenedor vive en un
-  `static`, que Rust nunca destruye: sin reutilizarlo, cada corrida dejaría uno corriendo.
-  Al levantarlo se borran las bases de prueba de más de una hora. Se borra a mano con
-  `docker rm -f $(docker ps -aq --filter label=org.testcontainers.managed-by=testcontainers)`;
-  en el CI, el runner se descarta.
+  una base nueva (`fresh_database`: `CREATE DATABASE communities_test_{segundos}_{pid}_{n}`),
+  o un esquema propio. Nunca una base compartida entre casos.
+- **La base de prueba** (`tests/common/mod.rs`): la versión que se despliega
+  (`postgres:16-alpine`), con un ciclo de vida explícito: quien la levanta, la baja (en el
+  CI, el servicio del job). No se usa testcontainers: su contenedor vive en un `static`
+  que Rust nunca destruye, así que dejaría uno corriendo por corrida, y reutilizarlo
+  depende de una feature experimental (1.5.0 lo hacía). Al primer uso de cada proceso se
+  borran las bases de más de una hora con exactamente la forma de las de prueba (prefijo
+  propio y tres números): una base ajena del mismo servidor no se toca. Aun así, la URL
+  debería ser un servidor solo para pruebas. El job del CI falla si falta la variable o si
+  ningún test ignorado de un crate de tecnología corre.
 - Lo propio de la tecnología que la batería no cubre va en tests del mismo crate, también
   ignorados: en la plantilla, `tests/corrupt_data.rs` (una fila que ya no pasa sus value
   objects es `Fault`, sin el valor en el detalle). El índice que se traduce a `SlugTaken`

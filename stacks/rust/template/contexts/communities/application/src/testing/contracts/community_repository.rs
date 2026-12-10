@@ -273,8 +273,8 @@ pub async fn the_slug_belongs_to_the_winner<R: CommunityRepository>(
 ///   siempre dentro de un future que ejecuta `run`: puede esperar (`.await`),
 ///   y un adaptador con IO real crea ahí su pool, en su runtime.
 /// - `attributes` (opcional): atributos para cada test generado. Una batería
-///   contra una base en un contenedor lleva `attributes: [ignore = "…"]` y
-///   corre con `-- --ignored` (README del stack, «Persistencia»).
+///   contra una base real lleva `attributes: [ignore = "…"]` y corre con
+///   `-- --ignored` (README del stack, «Persistencia»).
 /// - `run`: cómo ejecutar cada future (`block_on`, o un runtime real). El caso
 ///   concurrente lo llama desde varios hilos a la vez: un adaptador con IO
 ///   real le pasa una función que entra a un runtime compartido.

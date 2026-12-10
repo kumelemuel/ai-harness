@@ -1,29 +1,36 @@
-//! Postgres de prueba para los tests de este crate (necesitan Docker).
+//! Postgres de prueba para los tests de este crate (van con `#[ignore]`).
 //!
-//! Un solo contenedor `postgres:16-alpine`, **reutilizado entre corridas**
-//! (`ReuseDirective::Always`): el contenedor vive en un `static`, que Rust
-//! nunca destruye, así que sin reutilizarlo quedaría uno por corrida. Queda
-//! corriendo al terminar; se borra con
-//! `docker rm -f $(docker ps -aq --filter label=org.testcontainers.managed-by=testcontainers)`.
-//! En el CI, el runner se descarta.
+//! La base la levanta quien corre los tests, y su URL llega en
+//! `TEST_DATABASE_URL` (sin el nombre de la base): en el CI, el servicio
+//! `postgres:16-alpine` del job `rust-containers`; en local, por ejemplo,
 //!
-//! Cada caso usa una base nueva (`test_{segundos}_{pid}_{n}`): los casos
-//! corren en paralelo y repiten slugs. Al levantar el servidor se borran las
-//! bases de prueba de más de una hora, que dejaron corridas anteriores.
+//! ```sh
+//! docker run --rm -d --name communities-test-db -p 5432:5432 \
+//!   -e POSTGRES_PASSWORD=postgres postgres:16-alpine
+//! until docker exec communities-test-db pg_isready -q -U postgres; do sleep 1; done
+//! TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432 \
+//!   cargo test -p communities-infrastructure-postgres -- --ignored
+//! docker stop communities-test-db
+//! ```
+//!
+//! Sin la variable, cada test falla con este mismo mensaje: nunca se salta en
+//! silencio. Cada caso usa una base nueva
+//! (`communities_test_{segundos}_{pid}_{n}`): los casos corren en paralelo y
+//! repiten slugs. Al primer uso de cada proceso se borran las bases de más de
+//! una hora con exactamente esa forma, las que dejaron corridas anteriores; una
+//! base ajena del mismo servidor no tiene ese prefijo y no se toca. Aun así,
+//! la URL debería ser un servidor solo para pruebas.
 
 use sqlx::{Connection, PgConnection};
 use std::future::Future;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use testcontainers::{ImageExt, ReuseDirective};
-use testcontainers_modules::postgres::Postgres;
-use testcontainers_modules::testcontainers::ContainerAsync;
-use testcontainers_modules::testcontainers::runners::AsyncRunner;
 use tokio::sync::OnceCell;
 
-/// La versión que se despliega (ADR 0001).
-const POSTGRES_TAG: &str = "16-alpine";
+const URL_VARIABLE: &str = "TEST_DATABASE_URL";
+/// Prefijo de las bases que crea esta batería: la limpieza solo toca esas.
+const PREFIX: &str = "communities_test_";
 const STALE_SECONDS: u64 = 60 * 60;
 
 /// Runtime compartido de varios hilos: el caso concurrente llama a `run`
@@ -50,24 +57,28 @@ fn now_seconds() -> u64 {
 async fn admin(server: &str) -> PgConnection {
     PgConnection::connect(&format!("{server}/postgres"))
         .await
-        .expect("invariante: el servidor de prueba acepta conexiones")
+        .unwrap_or_else(|error| {
+            panic!("invariante: el Postgres de {URL_VARIABLE} acepta conexiones ({error})")
+        })
 }
 
 /// Bases de prueba de corridas anteriores, de más de una hora.
 async fn drop_stale_databases(server: &str) {
     let mut connection = admin(server).await;
-    let names: Vec<String> =
-        sqlx::query_scalar("SELECT datname FROM pg_database WHERE datname LIKE 'test\\_%'")
-            .fetch_all(&mut connection)
-            .await
-            .expect("invariante: el servidor de prueba lista sus bases");
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT datname FROM pg_database WHERE datname LIKE 'communities\\_test\\_%'",
+    )
+    .fetch_all(&mut connection)
+    .await
+    .expect("invariante: el servidor de prueba lista sus bases");
     let cutoff = now_seconds().saturating_sub(STALE_SECONDS);
     for name in names {
-        let created = name
-            .split('_')
-            .nth(1)
-            .and_then(|seconds| seconds.parse::<u64>().ok());
-        if created.is_some_and(|seconds| seconds < cutoff) {
+        // Exactamente `{PREFIX}{segundos}_{pid}_{n}`, los tres números.
+        let parts: Option<Vec<u64>> = name
+            .strip_prefix(PREFIX)
+            .map(|rest| rest.split('_').map(|p| p.parse::<u64>().ok()).collect())
+            .and_then(|parts: Option<Vec<u64>>| parts.filter(|p| p.len() == 3));
+        if parts.is_some_and(|p| p[0] < cutoff) {
             sqlx::query(&format!("DROP DATABASE IF EXISTS {name} WITH (FORCE)"))
                 .execute(&mut connection)
                 .await
@@ -76,35 +87,32 @@ async fn drop_stale_databases(server: &str) {
     }
 }
 
-/// URL del servidor del contenedor reutilizado.
+/// URL del servidor de prueba, una vez por proceso.
 async fn server_url() -> &'static str {
-    static CONTAINER: OnceCell<(ContainerAsync<Postgres>, String)> = OnceCell::const_new();
-    let (_container, url) = CONTAINER
+    static SERVER: OnceCell<String> = OnceCell::const_new();
+    SERVER
         .get_or_init(|| async {
-            let container = Postgres::default()
-                .with_tag(POSTGRES_TAG)
-                .with_reuse(ReuseDirective::Always)
-                .start()
-                .await
-                .expect("invariante: Docker levanta el contenedor de Postgres");
-            let port = container
-                .get_host_port_ipv4(5432)
-                .await
-                .expect("invariante: el contenedor expone el puerto de Postgres");
-            let url = format!("postgres://postgres:postgres@127.0.0.1:{port}");
+            let url = std::env::var(URL_VARIABLE).unwrap_or_else(|_| {
+                panic!(
+                    "invariante: falta {URL_VARIABLE}. Levanta Postgres (`docker run --rm -d -p \
+                     5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16-alpine`) y exporta \
+                     {URL_VARIABLE}=postgres://postgres:postgres@127.0.0.1:5432 \
+                     (tests/common/mod.rs)"
+                )
+            });
+            let url = url.trim_end_matches('/').to_string();
             drop_stale_databases(&url).await;
-            (container, url)
+            url
         })
-        .await;
-    url
+        .await
 }
 
-/// Una base vacía para un caso, en el servidor compartido.
+/// Una base vacía para un caso, en el servidor de prueba.
 pub async fn fresh_database() -> String {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let server = server_url().await;
     let name = format!(
-        "test_{}_{}_{}",
+        "{PREFIX}{}_{}_{}",
         now_seconds(),
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
