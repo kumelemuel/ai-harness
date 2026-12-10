@@ -76,6 +76,11 @@ disparador de migraciones.
   el driver solo en `infrastructure-postgres` (PER-4, `per_4_*`); la batería de
   contrato con su caso concurrente pasa contra la base real (PER-3, job de CI).
 
+> **Nota (2026-12-10, harness 1.6.1).** La batería ya no usa testcontainers:
+> corre contra un Postgres levantado como servicio (`TEST_DATABASE_URL`; en el CI,
+> el servicio del job `rust-containers`), y el grafo del workspace pasa a 242
+> paquetes. La decisión no cambia.
+
 ## Disparadores de reevaluación
 
 | Señal | Dónde se observa | Umbral | Qué se revisa |

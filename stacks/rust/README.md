@@ -569,6 +569,7 @@ communities_application::community_repository_contract! {
 ```sh
 docker run --rm -d --name communities-test-db -p 5432:5432 \
   -e POSTGRES_PASSWORD=postgres postgres:16-alpine
+until docker exec communities-test-db pg_isready -q -U postgres; do sleep 1; done
 TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432 \
   cargo test -p communities-infrastructure-postgres -- --ignored
 docker stop communities-test-db
@@ -585,14 +586,17 @@ docker stop communities-test-db
   runtime; `on_runtime` es el runtime compartido de varios hilos de «Baterías de
   contrato», porque el caso concurrente llama a `run` desde varios hilos.
 - **Aislamiento.** Los tests corren en paralelo y repiten slugs: cada `new_adapter` crea
-  una base nueva (`fresh_database`: `CREATE DATABASE test_{segundos}_{pid}_{n}`), o un
-  esquema propio. Nunca una base compartida entre casos.
+  una base nueva (`fresh_database`: `CREATE DATABASE communities_test_{segundos}_{pid}_{n}`),
+  o un esquema propio. Nunca una base compartida entre casos.
 - **La base de prueba** (`tests/common/mod.rs`): la versión que se despliega
   (`postgres:16-alpine`), con un ciclo de vida explícito: quien la levanta, la baja (en el
   CI, el servicio del job). No se usa testcontainers: su contenedor vive en un `static`
   que Rust nunca destruye, así que dejaría uno corriendo por corrida, y reutilizarlo
   depende de una feature experimental (1.5.0 lo hacía). Al primer uso de cada proceso se
-  borran las bases de prueba de más de una hora que dejaron corridas anteriores.
+  borran las bases de más de una hora con exactamente la forma de las de prueba (prefijo
+  propio y tres números): una base ajena del mismo servidor no se toca. Aun así, la URL
+  debería ser un servidor solo para pruebas. El job del CI falla si falta la variable o si
+  ningún test ignorado de un crate de tecnología corre.
 - Lo propio de la tecnología que la batería no cubre va en tests del mismo crate, también
   ignorados: en la plantilla, `tests/corrupt_data.rs` (una fila que ya no pasa sus value
   objects es `Fault`, sin el valor en el detalle). El índice que se traduce a `SlugTaken`

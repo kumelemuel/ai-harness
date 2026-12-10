@@ -2,8 +2,8 @@
 //!
 //! Un adaptador con IO real (una base en un contenedor) corre su batería como
 //! `#[ignore]`: `cargo test` no la ejecuta y la informa como ignorada, y el CI
-//! la corre con `-- --ignored` donde hay Docker (README del stack,
-//! «Persistencia»). Aquí la usa el adaptador en memoria, para que el ejemplo
+//! la corre con `-- --ignored` contra la base de `TEST_DATABASE_URL` (README del
+//! stack, «Persistencia»). Aquí la usa el adaptador en memoria, para que el ejemplo
 //! compile sin drivers: `cargo test -p communities-infrastructure -- --ignored`
 //! la ejecuta.
 

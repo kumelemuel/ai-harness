@@ -132,8 +132,14 @@ jobs:
           # Sin crates de tecnología, el job no correría nada y quedaría verde.
           [ -n "$pkgs" ] || { echo "ningún crate *-infrastructure-*"; exit 1; }
           echo "$pkgs" | grep -qx communities-infrastructure-postgres
+          # Sin la base, los tests fallarían; sin tests ignorados que corran, el
+          # job quedaría verde sin probar nada contra la base.
+          : "${TEST_DATABASE_URL:?el job necesita TEST_DATABASE_URL}"
           for p in $pkgs; do
-            cargo test -p "$p" -- --ignored
+            out=$(cargo test -p "$p" -- --ignored 2>&1) || { echo "$out"; exit 1; }
+            echo "$out"
+            echo "$out" | grep -qE 'test result: ok\. [1-9][0-9]* passed' \
+              || { echo "$p: ningún test ignorado corrió contra la base"; exit 1; }
           done
 
   # Un lint nuevo llega a nightly unas 12 semanas antes que a stable. Los
