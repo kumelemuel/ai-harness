@@ -39,7 +39,7 @@ Un objetivo que no viene del dominio (aprendizaje, caso de estudio, preparación
 
 **Violaciones típicas.** Una migración de `communities` con `REFERENCES accounts(id)`. Un join a una tabla de otro contexto "porque está en la misma base". Copiar el nombre del dueño en la comunidad sin un evento que lo mantenga. Un adaptador que lee directo la tabla de otro contexto en vez de llamar a su caso de uso. Una transacción que escribe en dos contextos.
 
-**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos y las del puente las verifica un test de arquitectura (en Rust, `tests/dependencies.rs::hex_1_*` y `per_2_*`). Las claves foráneas hacia tablas que no crean las migraciones del mismo contexto están pendientes de test.
+**Verificación.** Las migraciones, las consultas y los adaptadores los revisa `architecture-reviewer`. Las dependencias entre contextos y las del puente las verifica un test de arquitectura (en Rust, `tests/dependencies.rs::hex_1_*` y `per_2_*`). Las claves foráneas hacia tablas que no crean las migraciones del mismo contexto las verifica un test sobre las migraciones (en Rust, `tests/persistence.rs::per_2_migrations_*`).
 
 ---
 
@@ -57,7 +57,7 @@ Una lectura antes de escribir se admite como optimización (fallar rápido, no l
 
 **Violaciones típicas.** Un handler que hace `find_by_slug` y, si no hay nada, `save`, sin índice único detrás. Un adaptador que deja pasar la violación de unicidad como `Fault` (un 500 en vez de un 409). Un adaptador en memoria que compara y guarda en dos bloqueos distintos.
 
-**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad la comprueba la batería de contrato de cada puerto con unicidad (TDD-2); que cada una tenga sus casos de duplicado y de concurrencia está pendiente de un test de arquitectura.
+**Verificación.** La forma del puerto y del handler la revisa `architecture-reviewer`. La atomicidad la comprueba la batería de contrato de cada puerto con unicidad (TDD-2); que cada una tenga sus casos de duplicado y de concurrencia lo verifica un test de arquitectura (en Rust, `tests/contracts.rs::per_3_*`).
 
 ---
 

@@ -1,0 +1,3 @@
+# Fixture de tools/architecture: quién llama a `restore` (HEX-7). Solo lo leen los tests.
+[workspace]
+members = ["kernel", "contexts/*/*"]

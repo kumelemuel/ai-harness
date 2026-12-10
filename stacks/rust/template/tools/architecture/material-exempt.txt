@@ -15,3 +15,4 @@
 # Borrarla sí puede el agente, cuando el test lo pide: quitar una exención
 # endurece la verificación, como achicar la línea base.
 # En un proyecto nuevo y en la plantilla queda vacía.
+per_2_bridges_use_only_the_provider_use_case | archivos de puentes | la plantilla no tiene un puente; el fixture tests/fixtures/persistence lo ejercita

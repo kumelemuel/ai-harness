@@ -448,3 +448,140 @@ fn per_2_a_bridge_names_two_existing_contexts() {
         [("a".into(), "b-c".into()), ("a-b".into(), "c".into())]
     );
 }
+
+/// Palabras de un archivo SQL, en minúsculas, sin comentarios `--` ni comillas,
+/// separadas por espacios, paréntesis, comas y punto y coma.
+fn sql_words(text: &str) -> Vec<String> {
+    // Sin comentarios de bloque `/* … */`.
+    let mut without_blocks = String::new();
+    let mut rest = text;
+    while let Some(start) = rest.find("/*") {
+        without_blocks.push_str(&rest[..start]);
+        rest = rest[start..]
+            .find("*/")
+            .map_or("", |end| &rest[start + end + 2..]);
+    }
+    without_blocks.push_str(rest);
+    without_blocks
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or_default())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .replace(['(', ')', ',', ';', '"'], " ")
+        .split_whitespace()
+        .map(str::to_string)
+        .collect()
+}
+
+/// Tablas que crea (`CREATE TABLE [IF NOT EXISTS] t`) y que referencia
+/// (`REFERENCES t`) una lista de palabras SQL.
+fn tables(words: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut created, mut referenced) = (Vec::new(), Vec::new());
+    for (i, word) in words.iter().enumerate() {
+        // `CREATE [UNLOGGED | TEMP | TEMPORARY] TABLE`.
+        let creates = (i > 0 && words[i - 1] == "create")
+            || (i > 1
+                && words[i - 2] == "create"
+                && matches!(words[i - 1].as_str(), "unlogged" | "temp" | "temporary"));
+        if word == "table" && creates {
+            let skip = if words.get(i + 1).is_some_and(|w| w == "if") {
+                4
+            } else {
+                1
+            };
+            created.extend(words.get(i + skip).cloned());
+        }
+        if word == "references" {
+            referenced.extend(words.get(i + 1).cloned());
+        }
+    }
+    // Un esquema en un solo lado (`public.accounts` y `accounts`) no separa
+    // tablas: se compara por el último segmento.
+    let last = |t: &String| t.rsplit('.').next().unwrap_or(t).to_string();
+    (
+        created.iter().map(last).collect(),
+        referenced.iter().map(last).collect(),
+    )
+}
+
+/// Violaciones de PER-2 en las migraciones y archivos de migración revisados.
+/// Las tablas propias se juntan de todas las migraciones del crate, en orden.
+fn foreign_key_violations(all: &[Crate]) -> (Vec<String>, usize) {
+    let mut violations = Vec::new();
+    let mut files = 0;
+    for krate in all.iter().filter(|c| technology(c).is_some()) {
+        // Todo `*.sql` bajo `migrations/`, a cualquier profundidad (diesel usa
+        // un directorio por migración con `up.sql`).
+        fn sql_files(dir: &Path, out: &mut Vec<PathBuf>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for path in entries.filter_map(Result::ok).map(|e| e.path()) {
+                if path.is_dir() {
+                    sql_files(&path, out);
+                } else if path.extension().is_some_and(|e| e == "sql") {
+                    out.push(path);
+                }
+            }
+        }
+        let mut migrations = Vec::new();
+        sql_files(&krate.dir.join("migrations"), &mut migrations);
+        migrations.sort();
+        let parsed: Vec<(PathBuf, Vec<String>, Vec<String>)> = migrations
+            .into_iter()
+            .map(|path| {
+                let text = std::fs::read_to_string(&path).expect("invariante: migración legible");
+                let (created, referenced) = tables(&sql_words(&text));
+                (path, created, referenced)
+            })
+            .collect();
+        let own: Vec<&String> = parsed.iter().flat_map(|(_, created, _)| created).collect();
+        for (path, _, referenced) in &parsed {
+            files += 1;
+            for table in referenced.iter().filter(|t| !own.contains(t)) {
+                violations.push(format!(
+                    "{}: {} referencia `{table}`, que no crean sus migraciones (PER-2: entre \
+                     contextos, solo identidad)",
+                    relative(path),
+                    krate.name
+                ));
+            }
+        }
+    }
+    violations.sort();
+    (violations, files)
+}
+
+#[test]
+fn per_2_migrations_reference_only_their_own_tables() {
+    let (violations, files) = foreign_key_violations(&crates());
+
+    assert_no_violations(
+        "per_2_migrations_reference_only_their_own_tables",
+        "PER-2: una migración de contexts/{ctx}/infrastructure-{tecnología} solo crea claves \
+         foráneas hacia tablas que crean las migraciones de ese mismo crate",
+        &[("archivos de migración", files)],
+        violations,
+    );
+}
+
+/// `iam` referencia sus propias tablas (también con `public.`, entre comillas
+/// y creadas `UNLOGGED`) y la de otro contexto (`communities`), también desde
+/// una migración en un directorio (diesel). Los comentarios no cuentan.
+#[test]
+fn per_2_foreign_keys_are_checked_in_the_persistence_fixture() {
+    let (violations, files) = foreign_key_violations(&crates_at(&fixture()));
+
+    let base = "tools/architecture/tests/fixtures/persistence/contexts/iam/infrastructure-postgres";
+    let tail = "iam-infrastructure-postgres referencia `communities`, que no crean sus migraciones \
+                (PER-2: entre contextos, solo identidad)";
+    assert_eq!(files, 3, "{violations:#?}");
+    assert_eq!(
+        violations,
+        [
+            format!("{base}/migrations/20260102000000_link_communities.sql: {tail}"),
+            format!("{base}/migrations/20260103000000_add_roles/up.sql: {tail}"),
+        ]
+    );
+}
