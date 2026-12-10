@@ -11,12 +11,14 @@ Workspace mínimo que materializa [`stacks/rust`](../README.md), con dos context
 cargo test --workspace                                  # todos en verde, incluidos los de arquitectura
 cargo clippy --workspace --all-targets -- -D warnings
 JWT_SECRET=dev-secret COMMUNITIES_STORE=memory cargo run -p server   # las dos, obligatorias
-cargo test -p communities-infrastructure-postgres -- --ignored          # batería contra Postgres (Docker)
+cargo test -p communities-infrastructure-postgres -- --ignored          # batería contra Postgres: TEST_DATABASE_URL
 ```
 
 `COMMUNITIES_STORE` no tiene valor por defecto: `memory`, o `postgres` con
 `COMMUNITIES_DATABASE_URL` (el servidor aplica las migraciones al arrancar).
-`BIND_ADDRESS` es `127.0.0.1:3000` por defecto.
+`BIND_ADDRESS` es `127.0.0.1:3000` por defecto. La batería contra Postgres necesita una base
+levantada y su URL en `TEST_DATABASE_URL` (cómo, en
+`contexts/communities/infrastructure-postgres/tests/common/mod.rs`).
 
 La plantilla no emite tokens (no hay inicio de sesión). Para probar, genera uno HS256
 con `sub` y `exp` y la misma clave:

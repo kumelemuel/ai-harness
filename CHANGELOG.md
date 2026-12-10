@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.6.1 — 2026-12-10
+
+Plugins: `craft-backend` 1.6.1, `craft-web` 1.0.0-rc.1 (sin cambios).
+
+### Cambiado
+- **La base de prueba de Postgres se levanta como servicio** (PER-3, TDD-2):
+  los tests de `communities-infrastructure-postgres` leen su URL de
+  `TEST_DATABASE_URL`. En el CI la levanta el servicio `postgres:16-alpine`
+  del job `rust-containers`; en local, un `docker run` documentado. Sin la
+  variable, cada test falla diciendo cómo levantarla. Sale testcontainers:
+  su contenedor vive en un `static` que Rust nunca destruye, y en 1.5.0 se
+  reutilizaba con una feature experimental. El grafo del workspace pasa de
+  334 a 242 paquetes. Sigue habiendo una base por caso, y las de más de una
+  hora se borran.
+
 ## 1.6.0 — 2026-12-09
 
 Plugins: `craft-backend` 1.6.0, `craft-web` 1.0.0-rc.1 (sin cambios).

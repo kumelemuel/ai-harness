@@ -1,7 +1,7 @@
 //! Lo propio de Postgres que la batería de contrato no cubre: una fila que ya
 //! no pasa sus value objects (una migración o una edición a mano la dejó así)
 //! es un dato corrupto. `find_by_slug` responde `Fault`, sin el valor en el
-//! detalle (ERR-4). Necesita Docker, como la batería.
+//! detalle (ERR-4). Necesita la base de `TEST_DATABASE_URL`, como la batería.
 
 mod common;
 
@@ -12,7 +12,7 @@ use communities_infrastructure_postgres::PostgresCommunityAdapter;
 use sqlx::{Connection, PgConnection};
 
 #[test]
-#[ignore = "necesita Docker: cargo test -p communities-infrastructure-postgres -- --ignored"]
+#[ignore = "necesita Postgres: TEST_DATABASE_URL (tests/common/mod.rs)"]
 fn a_row_that_no_longer_passes_its_value_objects_is_a_fault() {
     on_runtime(async {
         let url = fresh_database().await;
